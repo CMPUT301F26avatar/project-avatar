@@ -1,5 +1,10 @@
 package com.example.campreservation
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,13 +36,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 class EntrantView(
     private val entrant: Entrant,
     private val profiles: ProfileRepository,
-    private val campsites: CampsiteRepository
+    private val campsites: CampsiteRepository,
+    private val images: ImageRepository = ImageRepository()
 ) : Screen() {
 
     private enum class Page { PROFILE, HOME }
@@ -54,6 +61,7 @@ class EntrantView(
     private var email by mutableStateOf("")
     private var phone by mutableStateOf("")
     private var notificationsOn by mutableStateOf(true)
+    private var photo by mutableStateOf<String?>(null)   // the profile picture (a stored data URI)
 
     // Search: every campsite is loaded once, then filtered on the device as the entrant types
     private var query by mutableStateOf("")
@@ -73,6 +81,7 @@ class EntrantView(
         email = p.email
         phone = p.phoneNumber
         notificationsOn = p.notificationsEnabled
+        photo = p.profileImageUrl
     }
 
     private fun load() {
@@ -105,6 +114,23 @@ class EntrantView(
                 .onSuccess { found -> allCampsites = found.sortedBy { it.campName.lowercase() } }
                 .onFailure { message = "Could not load campsites: ${it.message}" }
             loadingCampsites = false
+        }
+    }
+
+    /** Shrinks and stores the chosen picture, then saves its link in the profile. */
+    private fun uploadPhoto(context: Context, uri: Uri) {
+        message = "Uploading photo..."
+        images.upload(context, uri, ImageType.PROFILE, entrant.entrantId, entrant.entrantId) { result ->
+            result
+                .onSuccess { image ->
+                    entrant.profile.setImage(image)
+                    profiles.updateProfile(entrant.profile) { saved ->
+                        saved
+                            .onSuccess { photo = image.url; message = "Photo updated" }
+                            .onFailure { message = "Could not save photo: ${it.message}" }
+                    }
+                }
+                .onFailure { message = "Could not upload photo: ${it.message}" }
         }
     }
 
@@ -217,6 +243,20 @@ class EntrantView(
             style = MaterialTheme.typography.headlineMedium
         )
         Text("Device ID: ${entrant.entrantId}", style = MaterialTheme.typography.bodySmall)
+
+        if (profileExists) {
+            val context = LocalContext.current
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                if (uri != null) uploadPhoto(context, uri)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ShowImage(photo, Modifier.size(72.dp))
+                OutlinedButton(
+                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    modifier = Modifier.padding(start = 12.dp)
+                ) { Text(if (photo == null) "Add photo" else "Change photo") }
+            }
+        }
         OutlinedTextField(
             value = name, onValueChange = { name = it },
             label = { Text("Name") }, singleLine = true,

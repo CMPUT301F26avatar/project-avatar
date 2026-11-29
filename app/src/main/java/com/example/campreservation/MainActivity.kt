@@ -104,16 +104,13 @@ fun AppRoot(deviceId: String, profiles: ProfileRepository, campsites: CampsiteRe
                     entrant = entrant,
                     owner = CampsiteOwner(
                         ownerId = deviceId,
-                        displayName = "Admin",      // required by your CampsiteOwner; nothing reads it yet
+                        displayName = "Admin",      // required by CampsiteOwner; nothing reads it yet
                         campsites = campsites
                     ),
                     campsites = campsites,
                     profileRepo = profiles,
-                    // TEMPORARY stand-in until your ImageRepository exists
-                    images = object : ImageSource {
-                        override fun getAll(onResult: (Result<List<Image>>) -> Unit) = onResult(Result.success(emptyList()))
-                        override fun delete(image: Image, onResult: (Result<Unit>) -> Unit) = onResult(Result.success(Unit))
-                    }
+
+                    images = ImageRepository()
                 )
                 AdminView(admin, entrantView, ownerScreen).also { it.onChangeRole = { role = null } }
             }

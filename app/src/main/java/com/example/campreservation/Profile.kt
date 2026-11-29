@@ -23,7 +23,7 @@ class Profile (
 
     fun disableNotifications(): Boolean = !notificationsEnabled
 
-    fun setImage(image: Image){
+    fun setImage(image: AppImage){
         profileImageUrl = image.url
     }
 

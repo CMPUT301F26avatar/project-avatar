@@ -34,6 +34,7 @@ fun CampView(
         OutlinedButton(onClick = onBack) { Text("Back") }
 
         // TODO: show campsite.imageUrl here
+        campsite.imageUrl?.let { PictureView(it, Modifier.fillMaxWidth().height(200.dp)) }
 
         Text(campsite.campName)
         Text("Price: $${campsite.pricePerNight} per night")
