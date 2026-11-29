@@ -28,6 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * Everything a campsite owner sees:
@@ -43,7 +50,8 @@ import androidx.compose.ui.unit.dp
 class OwnerScreen(
     private val ownerId: String,
     private val profiles: ProfileRepository,
-    private val campsites: CampsiteRepository
+    private val campsites: CampsiteRepository,
+    private val images: ImageRepository = ImageRepository()
 ) : Screen() {
 
     private enum class Page { PROFILE, HOME, REGISTER }
@@ -56,6 +64,8 @@ class OwnerScreen(
     private var loading by mutableStateOf(true)
     private var message by mutableStateOf<String?>(null)
     private var confirmingDelete by mutableStateOf(false)
+
+    private var pickedPhoto by mutableStateOf<Uri?>(null)
 
     // profile form
     private var name by mutableStateOf("")
@@ -236,6 +246,14 @@ class OwnerScreen(
                     page = Page.HOME
                 }
                 .onFailure { message = it.message }
+        }
+    }
+
+    private fun uploadCampsitePhoto(context: Context, campsiteId: String, uri: Uri) {
+        images.upload(context, uri, ImageType.CAMPSITE, campsiteId, ownerId) { result ->
+            result
+                .onSuccess { image -> campsites.setImageUrl(campsiteId, image.url) { loadCampsites() } }
+                .onFailure { message = "Campsite saved, but the photo failed: ${it.message}" }
         }
     }
 

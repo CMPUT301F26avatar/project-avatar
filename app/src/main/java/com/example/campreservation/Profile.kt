@@ -12,6 +12,8 @@ class Profile (
 
     fun updateInfo(newName: String, newEmail: String, newPhoneNumber: String = ""){
         require(newName.isNotBlank()) {"Name can not be left empty"}
+        require(newEmail.isNotBlank()) {"Email can not be left empty"}
+        require(EMAIL.matches(newEmail.trim())) {"Enter a valid email address"}
         name = newName
         email = newEmail
         phoneNumber = newPhoneNumber
@@ -23,7 +25,7 @@ class Profile (
 
     fun disableNotifications(): Boolean = !notificationsEnabled
 
-    fun setImage(image: Image){
+    fun setImage(image: AppImage){
         profileImageUrl = image.url
     }
 
@@ -32,4 +34,8 @@ class Profile (
     }
 
     override fun toString(): String = "Profile(name = $name, email = $email, phone =  $phoneNumber)"
+
+    companion object {
+        private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+    }
 }
