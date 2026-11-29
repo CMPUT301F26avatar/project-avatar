@@ -17,7 +17,7 @@ class AvailabilitySchedule(
     // The confirmed reservations, earliest dates first
     fun bookedReservations(): List<Reservation> = booked.sortedBy { it.startDate }
 
-    // returns True if the day selected is open by the campsite owner
+    // Returns true if the day selected is open by the campsite owner
     fun isOpen(day: Long): Boolean {
         val afterStart = campsite.availableFrom == 0L || day >= campsite.availableFrom
         val beforeEnd = campsite.availableUntil == 0L || day <= campsite.availableUntil
