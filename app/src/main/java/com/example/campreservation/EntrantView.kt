@@ -37,7 +37,8 @@ import androidx.compose.ui.unit.dp
 class EntrantView(
     private val entrant: Entrant,
     private val profiles: ProfileRepository,
-    private val campsites: CampsiteRepository
+    private val campsites: CampsiteRepository,
+    private val ratingSystem: RatingSystem = RatingSystem()
 ) : Screen() {
 
     private enum class Page { PROFILE, HOME }
