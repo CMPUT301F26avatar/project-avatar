@@ -6,7 +6,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
 import com.google.firebase.storage.storage
 
-class ProfileRepository {
+class ProfileRepository(private val imageRepo: ImageRepository = ImageRepository()) {
 
     private val db = Firebase.firestore
     private val profilesRef = db.collection("profiles")
@@ -43,9 +43,10 @@ class ProfileRepository {
 
     // Delete profile and its image
     fun removeProfile(profile: Profile, onDone: (Result<Unit>) -> Unit = {}) {
-        removeProfileImage(profile.deviceId)
         profilesRef.document(profile.deviceId).delete()
-            .addOnSuccessListener { onDone(Result.success(Unit)) }
+            .addOnSuccessListener {
+                imageRepo.deleteFor(ImageType.PROFILE, profile.deviceId) { onDone(Result.success(Unit)) }
+            }
             .addOnFailureListener {
                 Log.e(TAG, "removeProfile failed", it)
                 onDone(Result.failure(it))
@@ -54,9 +55,6 @@ class ProfileRepository {
 
     // Admin Feature: Remove only the image
     fun removeProfileImage(deviceId: String) {
-        // Adjust this path to match wherever ProfileImage uploads to
-        storage.reference.child("profile_images/$deviceId").delete()
-            .addOnFailureListener { Log.w(TAG, "No profile image to delete", it) }
         profilesRef.document(deviceId).update("profileImageUrl", null)
     }
 

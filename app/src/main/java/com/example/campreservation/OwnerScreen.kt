@@ -28,6 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * Everything a campsite owner sees:
@@ -41,7 +48,8 @@ import androidx.compose.ui.unit.dp
 class OwnerScreen(
     private val ownerId: String,
     private val profiles: ProfileRepository,
-    private val campsites: CampsiteRepository
+    private val campsites: CampsiteRepository,
+    private val images: ImageRepository = ImageRepository()
 ) : Screen() {
 
     private enum class Page { PROFILE, HOME, REGISTER }
@@ -54,6 +62,8 @@ class OwnerScreen(
     private var loading by mutableStateOf(true)
     private var message by mutableStateOf<String?>(null)
     private var confirmingDelete by mutableStateOf(false)
+
+    private var pickedPhoto by mutableStateOf<Uri?>(null)
 
     // profile form
     private var name by mutableStateOf("")
@@ -169,7 +179,7 @@ class OwnerScreen(
         price = ""; rules = ""; cancellation = ""; tags = ""
     }
 
-    private fun registerCampsite() {
+    private fun registerCampsite(context: Context) {
         // The form gives text, so check the numbers before building a Campsite
         val maxGuests = occupancy.trim().toIntOrNull() ?: run {
             message = "Max occupancy must be a whole number"; return
@@ -177,6 +187,8 @@ class OwnerScreen(
         val nightly = price.trim().toDoubleOrNull() ?: run {
             message = "Price must be a number like 65 or 65.50"; return
         }
+
+        val photo = pickedPhoto   // remember the chosen photo before the form is cleared
 
         val campsite = Campsite(
             ownerId = ownerId,
@@ -194,12 +206,24 @@ class OwnerScreen(
         campsites.save(campsite) { result ->
             result
                 .onSuccess {
-                    message = "Registered \"${campsite.campName}\""
+                    message = if (photo != null) "Registered \"${campsite.campName}\". Uploading photo..."
+                    else "Registered \"${campsite.campName}\""
+                    // the photo is uploaded after the save because the campsite's id has to exist first
+                    if (photo != null) uploadCampsitePhoto(context, campsite.campsiteId, photo)
+                    pickedPhoto = null
                     clearCampsiteForm()
                     loadCampsites()
                     page = Page.HOME
                 }
                 .onFailure { message = it.message }
+        }
+    }
+
+    private fun uploadCampsitePhoto(context: Context, campsiteId: String, uri: Uri) {
+        images.upload(context, uri, ImageType.CAMPSITE, campsiteId, ownerId) { result ->
+            result
+                .onSuccess { image -> campsites.setImageUrl(campsiteId, image.url) { loadCampsites() } }
+                .onFailure { message = "Campsite saved, but the photo failed: ${it.message}" }
         }
     }
 
@@ -309,9 +333,21 @@ class OwnerScreen(
         Field("Cancellation policy", cancellation, singleLine = false) { cancellation = it }
         Field("Tags (comma separated)", tags) { tags = it }
 
-        Button(onClick = { registerCampsite() }, modifier = Modifier.fillMaxWidth()) { Text("Publish") }
+        val context = LocalContext.current
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) pickedPhoto = uri
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            pickedPhoto?.let { ShowImage(it.toString(), Modifier.size(72.dp)) }
+            OutlinedButton(
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = Modifier.padding(start = 12.dp)
+            ) { Text(if (pickedPhoto == null) "Add photo (optional)" else "Change photo") }
+        }
+
+        Button(onClick = { registerCampsite(context) }, modifier = Modifier.fillMaxWidth()) { Text("Publish") }
         OutlinedButton(
-            onClick = { message = null; page = Page.HOME },
+            onClick = { message = null; pickedPhoto = null; page = Page.HOME },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Cancel") }
     }
