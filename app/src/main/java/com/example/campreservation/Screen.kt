@@ -36,13 +36,6 @@ abstract class Screen {
     // AsyncImage. ContentScale.Crop fills the given size by cropping any overflow, and
     // contentDescription is null because the image is decorative (no screen reader text).
     @Composable
-    fun ShowImage(url: String?, modifier: Modifier = Modifier) {
-        AsyncImage(
-            model = url,
-            contentDescription = null,
-            modifier = modifier,
-            contentScale = ContentScale.Crop
-        )
-    }
+    fun ShowImage(url: String?, modifier: Modifier = Modifier) = PictureView(url, modifier)
 }
 //git push

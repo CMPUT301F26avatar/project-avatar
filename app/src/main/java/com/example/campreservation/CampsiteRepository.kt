@@ -18,7 +18,8 @@ import com.google.firebase.firestore.ListenerRegistration
  * calls onResult when it finishes.
  */
 class CampsiteRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val imageRepo: ImageRepository = ImageRepository()
 ) {
     private val campsites = db.collection("campsites")
 
@@ -80,11 +81,12 @@ class CampsiteRepository(
         }
     }
 
-    /** Delete (owner or admin). */
+    /** Delete (owner or admin) and campsite picture. */
     fun delete(campsiteId: String, onResult: (Result<Unit>) -> Unit) {
         campsites.document(campsiteId).delete()
-            .addOnSuccessListener { onResult(Result.success(Unit)) }
+            .addOnSuccessListener { imageRepo.deleteFor(ImageType.CAMPSITE, campsiteId) { onResult(Result.success(Unit)) }}
             .addOnFailureListener { onResult(Result.failure(it)) }
+
     }
 
     /**
@@ -102,4 +104,11 @@ class CampsiteRepository(
                 if (error != null || snap == null) return@addSnapshotListener
                 onChange(snap.toObjects(Campsite::class.java))
             }
+
+    /** Sets or clears just the picture link, leaving every other field alone. */
+    fun setImageUrl(campsiteId: String, url: String?, onResult: (Result<Unit>) -> Unit = {}) {
+        campsites.document(campsiteId).update("imageUrl", url)
+            .addOnSuccessListener { onResult(Result.success(Unit)) }
+            .addOnFailureListener { onResult(Result.failure(it)) }
+    }
 }

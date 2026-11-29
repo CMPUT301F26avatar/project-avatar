@@ -28,7 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.campreservation.Admin
 import com.example.campreservation.Campsite
-import com.example.campreservation.Image
+import com.example.campreservation.AppImage
 import com.example.campreservation.Profile
 import com.example.campreservation.Screen
 import com.example.campreservation.UserRole
@@ -62,7 +62,7 @@ class AdminView(
     private var pending by mutableStateOf<Pending?>(null)
 
     private var campsites by mutableStateOf<List<Campsite>>(emptyList())
-    private var images by mutableStateOf<List<Image>>(emptyList())
+    private var images by mutableStateOf<List<AppImage>>(emptyList())
     private var logLines by mutableStateOf<List<String>>(emptyList())
 
     init {
@@ -154,7 +154,7 @@ class AdminView(
         }
     }
 
-    private fun removeImage(image: Image) {
+    private fun removeImage(image: AppImage) {
         admin.removeImage(image) { result ->
             result
                 .onSuccess { message = "Image removed"; loadImages() }

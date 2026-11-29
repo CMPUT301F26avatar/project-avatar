@@ -5,12 +5,13 @@ import com.example.campreservation.model.Owner
 /**
  * What Admin needs from the image feature (US 03.03.01, 03.06.01).
  * The team's ImageRepository should implement this.
+ * The team's ImageRepository should implement this.
  */
 interface ImageSource {
-    fun getAll(onResult: (Result<List<Image>>) -> Unit)
+    fun getAll(onResult: (Result<List<AppImage>>) -> Unit)
 
     /** Deletes the file from Storage and the image record. Admin clears the campsite/profile reference itself. */
-    fun delete(image: Image, onResult: (Result<Unit>) -> Unit)
+    fun delete(image: AppImage, onResult: (Result<Unit>) -> Unit)
 }
 
 /**
@@ -79,6 +80,7 @@ class Admin(
     fun removeCampsite(campsiteId: String, onDone: (Result<Unit>) -> Unit = {}) =
         campsites.delete(campsiteId, onDone)
 
+
     // ---- profiles and owners (US 03.05.01, 03.02.01, 03.07.01) ------------------------------------------
 
     /** Live list of every profile. */
@@ -112,10 +114,10 @@ class Admin(
 
     // ---- images (US 03.06.01, 03.03.01) -----------------------------------------------------------------
 
-    fun browseImages(onResult: (Result<List<Image>>) -> Unit) = images.getAll(onResult)
+    fun browseImages(onResult: (Result<List<AppImage>>) -> Unit) = images.getAll(onResult)
 
     /** Deletes the image, then clears the link to it so no campsite or profile keeps a broken picture. */
-    fun removeImage(image: Image, onDone: (Result<Unit>) -> Unit = {}) {
+    fun removeImage(image: AppImage, onDone: (Result<Unit>) -> Unit = {}) {
         images.delete(image) { deleted ->
             if (deleted.isFailure) {
                 onDone(deleted)
@@ -125,21 +127,14 @@ class Admin(
         }
     }
 
-    private fun clearReference(image: Image, onDone: (Result<Unit>) -> Unit) {
+    private fun clearReference(image: AppImage, onDone: (Result<Unit>) -> Unit) {
         when {
             image.isProfileImage() -> {
                 profileRepo.removeProfileImage(image.ownerRefId)
                 onDone(Result.success(Unit))
             }
-            image.isCampsiteImage() -> campsites.getById(image.ownerRefId) { lookup ->
-                lookup
-                    .onSuccess { camp ->
-                        if (camp == null) onDone(Result.success(Unit))
-                        else campsites.save(camp.copy(imageUrl = null), onDone)
-                    }
-                    .onFailure { onDone(Result.failure(it)) }
-            }
-            else -> onDone(Result.success(Unit))
+            image.isCampsiteImage() -> campsites.setImageUrl(image.ownerRefId, null, onDone)
+
         }
     }
 

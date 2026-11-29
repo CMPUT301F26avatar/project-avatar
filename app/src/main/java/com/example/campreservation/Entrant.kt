@@ -48,7 +48,7 @@ class Entrant (
         onResult: (Result<Campsite?>) -> Unit) =
         repository.getById(campsiteId, onResult)
 
-    override fun uploadProfileImage(image: Image) {
+    override fun uploadProfileImage(image: AppImage) {
         profile.setImage(image)
     }
 

@@ -12,7 +12,7 @@ interface EntrantInterface {
         onResult: (Result<Campsite?>) -> Unit)
 
 
-    fun uploadProfileImage(image: Image)
+    fun uploadProfileImage(image: AppImage)
 
     fun makeReservation(
         campsite: Campsite,
