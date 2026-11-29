@@ -25,6 +25,14 @@ class ProfileRepository(private val imageRepo: ImageRepository = ImageRepository
     }
 
     // Update personal info
+
+    fun setProfileImageUrl(deviceId: String, url: String?, onDone: (Result<Unit>) -> Unit = {}){
+        profilesRef.document(deviceId).update("profileImageUrl", url)
+            .addOnSuccessListener { onDone(Result.success(Unit)) }
+            .addOnFailureListener {onDone(Result.failure(it)) }  
+    }
+
+    
     fun updateProfile(profile: Profile, onDone: (Result<Unit>) -> Unit = {}) {
         profilesRef.document(profile.deviceId).set(profile)
             .addOnSuccessListener { onDone(Result.success(Unit)) }

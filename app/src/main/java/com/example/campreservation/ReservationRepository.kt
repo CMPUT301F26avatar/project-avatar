@@ -8,6 +8,9 @@ class ReservationRepository(
 ) {
     private val reservations = db.collection("reservations")
 
+    private fun nightDoc(campsiteId: String, key: String) = 
+        db.collection("campsites").document(campsiteId).collection("bookedNights").document(key)
+
     fun save(reservation: Reservation, onResult: (Result<Unit>) -> Unit) {
         val error = reservation.validationError()
         if (error != null) {
@@ -21,20 +24,18 @@ class ReservationRepository(
     }
 
     fun saveIfAvailable(reservation: Reservation, onResult: (Result<Unit>) -> Unit) {
-        val error = reservation.validationError()
-        if (error != null) {
-            onResult(Result.failure(IllegalArgumentException(error)))
-            return
-        }
-        isAvailable(reservation.campsiteId, reservation.startDate, reservation.endDate){ result ->
-            result
-                .onSuccess { free ->
-                    if (free) save(reservation, onResult)
-                    else onResult(Result.failure(IllegalStateException("Those dates are always booked")))
-                }
-                .onFailure { onResult(Result.failure(it)) }
-        }
+        reservation.validationError()?.let{ onResult(Result.failure(IllegalArgumentException(it))); return }
+        val keys = reservation.nightKeys()
+        val ref = reservations.document(reservation.reservationId)
+        db.runTransaction { tx ->
+            keys.forEach { check(!tx.get(nightDoc(reservation.campsiteId, it)).exists()){"Those dates are already booked"}}
+            keys.forEach { tx.set(nightDoc(reservation.campsiteId, it), mapOf("reservationId" to reservation.reservationId)) }
+            tx.set(ref, reservation)
+            null
+        }.addOnSuccessListener { onResult(Result.success(Unit)) }
+         .addOnFailureListener { onResult(Result.failure(it)) }
     }
+
 
     fun isAvailable(
         campsiteId: String,
@@ -91,17 +92,52 @@ class ReservationRepository(
     }
 
     fun cancel(reservationId: String, onResult: (Result<Unit>) -> Unit){
-        reservations.document(reservationId)
-            .update("status", Reservation.STATUS_CANCELLED)
-            .addOnSuccessListener { onResult(Result.success(Unit))}
-            .addOnFailureListener { onResult(Result.failure(it)) }
+        val ref = reservations.document(reservationId)
+        db.runTransaction { tx ->
+            val r = checkNotNull(tx.get(ref).toObject(Reservation::class.java)){ "Reservation not found"}
+            check(r.isActive()) { "Already cancelled"}
+            tx. update(ref, "status", Reservation.STATUS_CANCELLED)
+            r.nightKeys().forEach { tx.delete(nightDoc(r.campsiteId, it)) }
+            null
+        }.addOnSuccessListener { onResult(Result.success(Unit)) }
+         .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
     fun delete(reservationId: String, onResult: (Result<Unit>) -> Unit){
-        reservations.document(reservationId).delete()
-            .addOnSuccessListener { onResult(Result.success(Unit))}
-            .addOnFailureListener { onResult(Result.failure(it)) }
+        val ref = reservations.document(reservationId)
+        db.runTransaction { tx ->
+            val r = tx.get(ref).toObject(Reservation::class.java)
+            if (r != null && r.isActive ()){
+            r.nightKeys().forEach { tx.delete(nightDoc(r.campsiteId, it)) }
+
+            }
+            tx.delete(ref)
+            null
+
+        }.addOnSuccessListener { onResult(Result.success(Unit)) }
+         .addOnFailureListener { onResult(Result.failure(it)) }
     }
+
+    fun deleteByCampsite(campsiteId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        val nights = db.collection("campsites").document(campsiteId).collection("bookedNights")
+        reservations.whereEqualTo("campsiteId", campsiteId).get()
+        .addOnSuccessListener { resSnap ->
+            nights.get()
+            .addOnSuccessListener { nightSnap ->
+                    val batch = db.batch()
+                    resSnap.documents.forEach { batch.delete(it.reference) }
+                    nightSnap.documents.forEach { batch.delete(it.reference) }
+                    batch.commit()
+                        .addOnSuccessListener { onResult(Result.success(Unit)) }
+                        .addOnFailureListener { onResult(Result.failure(it)) }
+
+                    }
+                    .addOnFailureListener { onResult(Result.failure(it)) }
+            }
+            .addOnFailureListener { onResult(Result.failure(it)) }
+
+    }
+
 
     fun listenToEntrantReservations(
         deviceId: String,
