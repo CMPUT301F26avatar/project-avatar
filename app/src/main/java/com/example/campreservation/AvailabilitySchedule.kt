@@ -56,13 +56,13 @@ class AvailabilitySchedule(
         }
     }
 
-    // Unblocks a reservation's dates (call after it is cancelled or rejected).
+    // Unblocks a reservation's dates (call after it is cancelled or rejected)
     fun unblock(reservationId: String) {
         booked.removeAll { it.reservationId == reservationId }
     }
 
     companion object {
-        /** Milliseconds in one day. */
+        // Milliseconds in one day. 
         const val DAY_MS = 24 * 60 * 60 * 1000L
 
         fun nightsBetween(checkIn: Long, checkOut: Long): List<Long> {
