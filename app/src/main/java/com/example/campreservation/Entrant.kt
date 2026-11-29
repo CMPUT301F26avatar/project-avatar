@@ -1,15 +1,13 @@
 package com.example.campreservation
 
+import java.util.Calendar
+
 class Entrant (
     var entrantId: String = "",
     var profile: Profile = Profile()
 ): EntrantInterface{
 
-    /**
-    val reservations: MutableList<Reservation> = mutableListOf()
-    val notifications: MutableList<Notification> = mutableListOf()
-    val messages: MutableList<Message> = mutableListOf()
-    **/
+
     init {
         if (profile.deviceId.isBlank()) profile.deviceId = entrantId
     }
@@ -20,27 +18,29 @@ class Entrant (
                                 guests: Int?,
                                 onResult: (Result<List<Campsite>>) -> Unit )
                                 = repository.search(query, guests, onResult)
+    
 
-    /**
+    override suspend fun joinWaitlist(campsiteId: String, lotteryId: String, lotteries: LotteryRepository) = 
+        lotteries.waitlist(campsiteId, lotteryId).addEntrant(entrantId, profile.name)
 
-    override fun joinWaitlist(waitList: WaitList): Boolean = waitList.addEntrant(entrantId)
+    override suspend fun leaveWaitlist(campsiteId: String, lotteryId: String, lotteries: LotteryRepository) = 
+        lotteries.waitlist(campsiteId, lotteryId).removeEntrant(entrantId)
 
-    override fun leaveWaitlist(waitList: WaitList): Boolean = waitList.removeEntrant(entrantId)
+    override fun listenToOutcome(
+        campsiteId: String, lotteryId: String, lotteries: LotteryRepository,
+        onChange: (Result<LotteryOutcome?>) -> Unit) = 
+        lotteries.listenToOutcome(campsiteId, lotteryId, entrantId, onChange)
 
-    override fun receiveNotification(notification: Notification){
-        if (profile.disableNotifications()) return
-        notifications.add(notification)
+    override fun rateCampsite(campsiteId: String, stars: Int, comment: String,
+        ratings: RatingSystem, onResult: (Result<Rating>) ->Unit) = 
+        ratings.submit(entrantId, campsiteId, stars, comment, onResult)
+
+    override fun scanQRCode(text: String): String? = QRCode.parse(text)
+
+    override fun saveProfile(repository: ProfileRepository, onResult: (Result<Unit>) -> Unit){
+        repository.updateProfile(profile, onResult)
     }
 
-    fun receiveMessage(message: Message) {
-        messages.add(message)
-    }
-    override fun scanQRCode(qrCode: QRCode): String? = qrCode.campsiteId
-
-    override fun rateCampsite(rating: Rating, repository: RatingRepository) {
-        repository.save(rating.copy(raterId = entrantId)){}
-    }
-    **/
 
     override fun viewCampsite(
         campsiteId: String,
@@ -48,9 +48,18 @@ class Entrant (
         onResult: (Result<Campsite?>) -> Unit) =
         repository.getById(campsiteId, onResult)
 
-    override fun uploadProfileImage(image: AppImage) {
+    override fun uploadProfileImage(image: AppImage, repository: ProfileRepository, onResult: (Result<Unit>) -> Unit) {
         profile.setImage(image)
+        repository.setProfileImageUrl(entrantId, image.url, onResult)
     }
+
+
+    private fun startOfToday(): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
 
     override fun makeReservation(
         campsite: Campsite,
@@ -58,8 +67,12 @@ class Entrant (
         endDate: Long,
         guests: Int,
         repository: ReservationRepository,
-        onResult: (Result<Unit>) -> Unit
-    ){
+        onResult: (Result<Unit>) -> Unit){
+        
+        when {
+            startDate < startOfToday() -> return onResult(Result.failure(IllegalArgumentException("Check-in can not be in the past")))
+            guests > campsite.maxOccupancy -> return onResult(Result. failure(IllegalArgumentException("This campsite holds at most ${campsite.maxOccupancy} guests")))
+        }
         val reservation = Reservation.forCampsite(campsite, entrantId, startDate, endDate, guests)
         repository.saveIfAvailable(reservation, onResult)
     }
