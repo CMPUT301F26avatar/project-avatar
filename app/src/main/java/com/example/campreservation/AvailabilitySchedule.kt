@@ -56,7 +56,7 @@ class AvailabilitySchedule(
         }
     }
 
-    // Unblocks a reservation's dates (call after it is cancelled or rejected)
+    // Unblocks a reservation's dates (call after it is cancelled or rejected).
     fun unblock(reservationId: String) {
         booked.removeAll { it.reservationId == reservationId }
     }
@@ -84,10 +84,6 @@ class AvailabilitySchedule(
         ): List<Campsite> =
             campsites.filter { AvailabilitySchedule(it, allReservations).isFree(checkIn, checkOut) }
 
-        /**
-         * Today's date as midnight-UTC millis, so it can be compared with date picker values.
-         * We add the time zone offset so that it's 9 pm on Nov 22 in Edmonton still counts as Nov 22.
-         */
         fun today(): Long {
             val now = System.currentTimeMillis()
             val local = now + TimeZone.getDefault().getOffset(now)
