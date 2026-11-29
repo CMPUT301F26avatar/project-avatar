@@ -39,12 +39,14 @@ import androidx.compose.ui.platform.LocalContext
 /**
  * Everything a campsite owner sees:
  *  PROFILE  - sign-up / edit profile / delete profile (same profile data as entrants, role = OWNER)
- *  HOME     - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01)
- *  REGISTER - the registration form (US 02.01.01, 02.01.02)
+ *  HOME     - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01).
+ *             Tapping a campsite opens it for editing.
+ *  REGISTER - the campsite form. It registers a new campsite (US 02.01.01, 02.01.02) or,
+ *             when [editing] is set, changes an existing one (US 02.01.03).
  * The owner is "logged in" by device id, the same way entrants are.
  */
 
-//git push
+
 class OwnerScreen(
     private val ownerId: String,
     private val profiles: ProfileRepository,
@@ -82,6 +84,9 @@ class OwnerScreen(
     private var tags by mutableStateOf("")
 
     private var myCampsites by mutableStateOf<List<Campsite>>(emptyList())
+
+    // the campsite being edited, or null when the form is registering a new one
+    private var editing by mutableStateOf<Campsite?>(null)
 
     override fun refresh() {
         load()
@@ -174,12 +179,30 @@ class OwnerScreen(
 
     // ---------- campsites ----------
 
+    /** Empties the form and leaves edit mode, so the next form opens as a new registration. */
     private fun clearCampsiteForm() {
+        editing = null
         campName = ""; location = ""; descr = ""; occupancy = ""
         price = ""; rules = ""; cancellation = ""; tags = ""
     }
 
-    private fun registerCampsite(context: Context) {
+    /** Fills the form with [camp] and opens it in edit mode (US 02.01.03). */
+    private fun startEditing(camp: Campsite) {
+        editing = camp
+        campName = camp.campName
+        location = camp.location
+        descr = camp.descr
+        occupancy = camp.maxOccupancy.toString()
+        price = camp.pricePerNight.toString()
+        rules = camp.rules
+        cancellation = camp.cancellationPolicy
+        tags = camp.tags.joinToString(", ")
+        message = null
+        page = Page.REGISTER
+    }
+
+    /** Registers a new campsite, or saves changes to the one being edited. */
+    private fun saveCampsite() {
         // The form gives text, so check the numbers before building a Campsite
         val maxGuests = occupancy.trim().toIntOrNull() ?: run {
             message = "Max occupancy must be a whole number"; return
@@ -187,10 +210,20 @@ class OwnerScreen(
         val nightly = price.trim().toDoubleOrNull() ?: run {
             message = "Price must be a number like 65 or 65.50"; return
         }
+        val tagList = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val existing = editing
 
-        val photo = pickedPhoto   // remember the chosen photo before the form is cleared
-
-        val campsite = Campsite(
+        // Editing copies the original, so the id, image and any fields this form doesn't show are kept
+        val campsite = existing?.copy(
+            campName = campName.trim(),
+            descr = descr.trim(),
+            location = location.trim(),
+            maxOccupancy = maxGuests,
+            pricePerNight = nightly,
+            rules = rules.trim(),
+            cancellationPolicy = cancellation.trim(),
+            tags = tagList
+        ) ?: Campsite(
             ownerId = ownerId,
             campName = campName.trim(),
             descr = descr.trim(),
@@ -199,18 +232,15 @@ class OwnerScreen(
             pricePerNight = nightly,
             rules = rules.trim(),
             cancellationPolicy = cancellation.trim(),
-            tags = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            tags = tagList
         )
 
         // save() runs campsite.validationError() first (blank name, blank location, ...)
         campsites.save(campsite) { result ->
             result
                 .onSuccess {
-                    message = if (photo != null) "Registered \"${campsite.campName}\". Uploading photo..."
+                    message = if (existing != null) "Saved \"${campsite.campName}\""
                     else "Registered \"${campsite.campName}\""
-                    // the photo is uploaded after the save because the campsite's id has to exist first
-                    if (photo != null) uploadCampsitePhoto(context, campsite.campsiteId, photo)
-                    pickedPhoto = null
                     clearCampsiteForm()
                     loadCampsites()
                     page = Page.HOME
@@ -265,7 +295,7 @@ class OwnerScreen(
     private fun HomeSection() {
         Text("Welcome, ${profile.name}", style = MaterialTheme.typography.headlineMedium)
         Button(
-            onClick = { message = null; page = Page.REGISTER },
+            onClick = { message = null; clearCampsiteForm(); page = Page.REGISTER },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Register a campsite") }
         OutlinedButton(
@@ -276,9 +306,14 @@ class OwnerScreen(
         Text("My campsites", style = MaterialTheme.typography.titleLarge)
         if (myCampsites.isEmpty()) {
             Text("You haven't registered any campsites yet")
+        } else {
+            Text("Tap a campsite to edit it", style = MaterialTheme.typography.bodySmall)
         }
         myCampsites.forEach { camp ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                onClick = { startEditing(camp) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(camp.campName, style = MaterialTheme.typography.titleMedium)
                     Text(camp.location)
@@ -323,7 +358,10 @@ class OwnerScreen(
 
     @Composable
     private fun RegisterSection() {
-        Text("Register a campsite", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            if (editing != null) "Edit campsite" else "Register a campsite",
+            style = MaterialTheme.typography.headlineMedium
+        )
         Field("Campsite name", campName) { campName = it }
         Field("Location (town or area)", location) { location = it }
         Field("Description / amenities", descr, singleLine = false) { descr = it }
@@ -333,21 +371,11 @@ class OwnerScreen(
         Field("Cancellation policy", cancellation, singleLine = false) { cancellation = it }
         Field("Tags (comma separated)", tags) { tags = it }
 
-        val context = LocalContext.current
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) pickedPhoto = uri
+        Button(onClick = { saveCampsite() }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (editing != null) "Save changes" else "Publish")
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            pickedPhoto?.let { ShowImage(it.toString(), Modifier.size(72.dp)) }
-            OutlinedButton(
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                modifier = Modifier.padding(start = 12.dp)
-            ) { Text(if (pickedPhoto == null) "Add photo (optional)" else "Change photo") }
-        }
-
-        Button(onClick = { registerCampsite(context) }, modifier = Modifier.fillMaxWidth()) { Text("Publish") }
         OutlinedButton(
-            onClick = { message = null; pickedPhoto = null; page = Page.HOME },
+            onClick = { message = null; clearCampsiteForm(); page = Page.HOME },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Cancel") }
     }

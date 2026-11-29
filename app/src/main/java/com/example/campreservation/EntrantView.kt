@@ -44,7 +44,7 @@ class EntrantView(
     private val entrant: Entrant,
     private val profiles: ProfileRepository,
     private val campsites: CampsiteRepository,
-    private val images: ImageRepository = ImageRepository()
+    private val ratingSystem: RatingSystem = RatingSystem()
 ) : Screen() {
 
     private enum class Page { PROFILE, HOME }
