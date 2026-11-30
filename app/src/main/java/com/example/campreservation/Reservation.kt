@@ -44,7 +44,21 @@ data class Reservation(
 
     @Exclude fun isActive() = status == STATUS_CONFIRMED
     @Exclude fun isCancelled() = status == STATUS_CANCELLED
+    @Exclude fun isRejected() = status == STATUS_REJECTED
     fun isOwnedBy(userId: String) = deviceId == userId
+
+    // owner can only reject active reservations that haven't finished yet
+    fun canReject(now: Long = System.currentTimeMillis()): Boolean = isActive() && endDate > now
+
+    // does this reservation belong to one of this owner's campsites?
+    fun isForCampsiteOwner(userId: String) = ownerId == userId
+
+    fun statusLabel(): String = when (status) {
+        STATUS_CONFIRMED -> "Confirmed"
+        STATUS_CANCELLED -> "Cancelled"
+        STATUS_REJECTED -> "Rejected by owner"
+        else -> status
+    }
 
     fun overlaps(start: Long, end: Long): Boolean = startDate< end && start< endDate
 
@@ -66,10 +80,11 @@ data class Reservation(
     companion object {
         const val STATUS_CONFIRMED = "CONFIRMED"
         const val STATUS_CANCELLED = "CANCELLED"
+        const val STATUS_REJECTED = "REJECTED"
 
         private const val DAY_MS = 86_400_000.0
 
-        fun nightsBetween(start: Long, end: Long): Long = 
+        fun nightsBetween(start: Long, end: Long): Long =
             maxOf(((end - start) / DAY_MS).roundToLong(), 0L)
 
         fun forCampsite(

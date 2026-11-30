@@ -103,6 +103,19 @@ class ReservationRepository(
          .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    fun reject(reservationId: String, ownerId: String, onResult: (Result<Unit>) -> Unit) {
+        val ref = reservations.document(reservationId)
+        db.runTransaction { tx ->
+            val r = checkNotNull(tx.get(ref).toObject(Reservation::class.java)) { "Reservation not found" }
+            check(r.ownerId == ownerId) { "That reservation is not for one of your campsites" }
+            check(r.isActive()) { "Only active reservations can be rejected" }
+            tx.update(ref, "status", Reservation.STATUS_REJECTED)
+            r.nightKeys().forEach { tx.delete(nightDoc(r.campsiteId, it)) }
+            null
+        }.addOnSuccessListener { onResult(Result.success(Unit)) }
+            .addOnFailureListener { onResult(Result.failure(it)) }
+    }
+
     fun delete(reservationId: String, onResult: (Result<Unit>) -> Unit){
         val ref = reservations.document(reservationId)
         db.runTransaction { tx ->
