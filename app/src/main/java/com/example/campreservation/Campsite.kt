@@ -29,15 +29,21 @@ data class Campsite ( val campsiteId: String = UUID.randomUUID().toString(), //e
             else -> null
         }
 
-    // Used by search/filter (US 01.01.01, 01.01.02)
-    fun matches(query: String, guests: Int? = null, locationQuery: String = ""): Boolean {
-        fun containsAllWords(text: String, typed: String): Boolean =
-            typed.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-                .all { it in text.lowercase() }
+        // Used by search/filter (US 01.01.01, 01.01.02)
+        fun matches(query: String, guests: Int? = null, locationQuery: String = ""): Boolean {
+            fun containsAllWords(text: String, typed: String): Boolean =
+                typed.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    .all { it in text.lowercase() }
 
-        val textMatch = containsAllWords("$campName $descr ${tags.joinToString(" ")}", query)
-        val locationMatch = containsAllWords(location, locationQuery)
-        val guestMatch = guests == null || guests <= maxOccupancy
-        return textMatch && locationMatch && guestMatch
-    }
+            val textMatch = containsAllWords("$campName $descr ${tags.joinToString(" ")}", query)
+            val locationMatch = containsAllWords(location, locationQuery)
+            val guestMatch = guests == null || guests <= maxOccupancy
+            return textMatch && locationMatch && guestMatch
+        }
+
+        fun isOpenDuring(start: Long, end: Long): Boolean {
+            val dayMs = 24 * 60 * 60 * 1000L
+            return (availableFrom == 0L || start >= availableFrom) &&
+                (availableUntil == 0L || end <= availableUntil + dayMs)
+        }
     }

@@ -26,7 +26,7 @@ interface EntrantInterface {
         guests: Int,
         repository: ReservationRepository,
         rulesAccepted: Boolean = false,
-        onResult: (Result<Unit>) -> Unit
+        onResult: (Result<Reservation>) -> Unit
     )
 
     fun cancelReservation(
