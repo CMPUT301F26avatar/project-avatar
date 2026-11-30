@@ -25,6 +25,7 @@ interface EntrantInterface {
         endDate: Long,
         guests: Int,
         repository: ReservationRepository,
+        rulesAccepted: Boolean = false,
         onResult: (Result<Unit>) -> Unit
     )
 

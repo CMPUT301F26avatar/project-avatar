@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -439,7 +440,7 @@ class EntrantView(
         return free
     }
 
-    private fun book(camp: Campsite, from: String, to: String, guestText: String) {
+    private fun book(camp: Campsite, from: String, to: String, guestText: String, rulesAccepted: Boolean) {
         val start = parseDay(from)
         val end = parseDay(to)
         val count = guestText.trim(). toIntOrNull()
@@ -457,7 +458,7 @@ class EntrantView(
             }
         }
 
-        entrant.makeReservation(camp, start, end, count, reservationRepo) { result ->
+        entrant.makeReservation(camp, start, end, count, reservationRepo, rulesAccepted) { result ->
             result
                 .onSuccess {
                     message = "Reservation confirmed for ${day(start)} to ${day(end)}"
@@ -630,6 +631,7 @@ class EntrantView(
         var from by remember { mutableStateOf("") }
         var to by remember {mutableStateOf("")}
         var bookGuests by remember {mutableStateOf("1")}
+        var agreed by remember { mutableStateOf(false) }   // US 02.11.01: ticked "I have read the rules"?
 
         Text("Book a stay", style = MaterialTheme.typography.titleMedium )
         if (window != null && outcome != LotteryOutcome.WON){
@@ -651,7 +653,18 @@ class EntrantView(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(onClick = {book(camp, from, to, bookGuests) }, modifier = Modifier.fillMaxWidth()) {Text("Reserve")}
+            // US 02.11.01: show the rules and policy, and make the entrant confirm before reserving
+            Text("Campsite rules: ${camp.rules.ifBlank { "None listed" }}", style = MaterialTheme.typography.bodySmall)
+            Text("Cancellation policy: ${camp.cancellationPolicy.ifBlank { "None listed" }}", style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = agreed, onCheckedChange = { agreed = it })
+                Text("I have read and agree to the campsite rules and cancellation policy", modifier = Modifier.weight(1f))
+            }
+            Button(
+                onClick = { book(camp, from, to, bookGuests, agreed) },
+                enabled = agreed,   // greyed out until the box is ticked
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Reserve") }
         }
     }
 
