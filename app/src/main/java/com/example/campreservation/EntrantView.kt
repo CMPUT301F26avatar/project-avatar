@@ -44,7 +44,9 @@ class EntrantView(
     private val entrant: Entrant,
     private val profiles: ProfileRepository,
     private val campsites: CampsiteRepository,
-    private val images: ImageRepository = ImageRepository()
+    private val images: ImageRepository = ImageRepository(),
+    private val notifications: NotificationStore = NotificationLog(),
+    private val messages: MessageStore = MessageLog()
 ) : Screen() {
 
     private enum class Page { PROFILE, HOME }
@@ -70,6 +72,14 @@ class EntrantView(
     private var allCampsites by mutableStateOf<List<Campsite>>(emptyList())
     private var loadingCampsites by mutableStateOf(false)
     private var selected by mutableStateOf<Campsite?>(null)
+    private var showingInbox by mutableStateOf(false)
+
+    private val inboxView by lazy {
+        InboxView(
+            entrant.entrantId, notifications, messages,
+            NotificationService(notifications, profiles::findProfile)
+        ).also { it.onBack = { showingInbox = false } }
+    }
 
     override fun refresh() {
         load()
@@ -205,6 +215,10 @@ class EntrantView(
         }
 
         if (!loading && page == Page.HOME) {
+            if (showingInbox) {
+                inboxView.Content()
+                return
+            }
             HomeList()
         } else {
             Column(
@@ -313,6 +327,11 @@ class EntrantView(
                         onClick = { message = null; showProfile(); page = Page.PROFILE },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("My profile") }
+
+                    OutlinedButton(
+                        onClick = { showingInbox = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Inbox") }
 
                     Text("Find a campsite", style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(
