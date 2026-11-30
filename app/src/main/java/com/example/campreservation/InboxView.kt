@@ -12,7 +12,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,8 +33,6 @@ class InboxView(
 ) : Screen() {
 
     override val role = UserRole.ENTRANT
-
-    var onBack: () -> Unit = {}
 
     private var items by mutableStateOf<List<Notification>>(emptyList())
     private var inbox by mutableStateOf<List<Message>>(emptyList())
@@ -101,7 +98,6 @@ class InboxView(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TextButton(onClick = { onBack() }) { Text("Back") }
             Text("Inbox", style = MaterialTheme.typography.headlineMedium)
 
             Button(

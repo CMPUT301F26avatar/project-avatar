@@ -1,8 +1,5 @@
 package com.example.campreservation
 
-import com.google.firebase.Firebase
-import com.google.firebase.firestore.firestore
-
 class RatingSystem(
     private val repository: RatingRepository = RatingRepository(),
 ) {
@@ -25,14 +22,6 @@ class RatingSystem(
             return
         }
         repository.save(rating) { saved -> onDone(saved.map { rating }) }
-    }
-
-    fun saveAverage(campsiteId: String, ratings: List<Rating>, onDone: (Result<Unit>) -> Unit = {}){
-        val avg = RatingSystem.average(ratings) ?: 0.0
-        Firebase.firestore.collection("campsites").document(campsiteId)
-            .update(mapOf("averageRating" to avg, "ratingCount" to ratings.size))
-            .addOnSuccessListener { onDone(Result.success(Unit)) }
-            .addOnFailureListener { onDone(Result.failure(it)) }
     }
 
     companion object {
