@@ -49,6 +49,15 @@ class ProfileRepository(private val imageRepo: ImageRepository = ImageRepository
             .addOnFailureListener { callback(Result.failure(it)) }
     }
 
+    // Find the profile saved with this email (emails are stored lowercase)
+    fun findProfileByEmail(email: String, callback: (Result<Profile?>) -> Unit) {
+        profilesRef.whereEqualTo("email", email.trim().lowercase()).limit(1).get()
+            .addOnSuccessListener { snap ->
+                callback(Result.success(snap.toObjects(Profile::class.java).firstOrNull()))
+            }
+            .addOnFailureListener { callback(Result.failure(it)) }
+    }
+
     // Delete profile and its image
     fun removeProfile(profile: Profile, onDone: (Result<Unit>) -> Unit = {}) {
         profilesRef.document(profile.deviceId).delete()
