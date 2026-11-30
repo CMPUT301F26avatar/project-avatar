@@ -19,7 +19,8 @@ import com.google.firebase.firestore.ListenerRegistration
  */
 class CampsiteRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val imageRepo: ImageRepository = ImageRepository()
+    private val imageRepo: ImageRepository = ImageRepository(),
+    private val reservationRepo: ReservationRepository = ReservationRepository()
 ) {
     private val campsites = db.collection("campsites")
 
@@ -84,7 +85,9 @@ class CampsiteRepository(
     /** Delete (owner or admin) and campsite picture. */
     fun delete(campsiteId: String, onResult: (Result<Unit>) -> Unit) {
         campsites.document(campsiteId).delete()
-            .addOnSuccessListener { imageRepo.deleteFor(ImageType.CAMPSITE, campsiteId) { onResult(Result.success(Unit)) }}
+            .addOnSuccessListener {
+                reservationRepo.deleteByCampsite(campsiteId)
+                imageRepo.deleteFor(ImageType.CAMPSITE, campsiteId) { onResult(Result.success(Unit)) }}
             .addOnFailureListener { onResult(Result.failure(it)) }
 
     }
