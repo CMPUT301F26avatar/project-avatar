@@ -70,13 +70,20 @@ class Entrant (
         endDate: Long,
         guests: Int,
         repository: ReservationRepository,
+        rulesAccepted: Boolean,
         onResult: (Result<Unit>) -> Unit){
         
         when {
             startDate < startOfToday() -> return onResult(Result.failure(IllegalArgumentException("Check-in can not be in the past")))
             guests > campsite.maxOccupancy -> return onResult(Result. failure(IllegalArgumentException("This campsite holds at most ${campsite.maxOccupancy} guests")))
         }
-        val reservation = Reservation.forCampsite(campsite, entrantId, startDate, endDate, guests)
+        val reservation = Reservation.forCampsite(campsite, entrantId, startDate, endDate, guests, rulesAccepted)
+
+        val problem = reservation.newBookingError()
+        if (problem != null){
+            onResult(Result.failure(IllegalArgumentException(problem)))
+            return
+        }
         repository.saveIfAvailable(reservation, onResult)
     }
 
