@@ -36,6 +36,7 @@ interface LogSource<T> {
  *  - remove campsite owners                 (US 03.07.01)
  *  - browse and remove images               (US 03.06.01, 03.03.01)
  *  - review notification and message logs   (US 03.08.01, 03.12.01)
+ *  - remove ratings and reviews             (US 03.09.01, 03.10.01)
  *
  * Wiring example (MainActivity):
  *   val admin = Admin(
@@ -56,6 +57,7 @@ class Admin(
     private val campsites: CampsiteRepository,
     private val profileRepo: ProfileRepository,
     private val images: ImageSource,
+    private val ratingSystem: RatingSystem = RatingSystem(),   // US 03.09.01, 03.10.01
     //private val notificationLog: LogSource<Notification>,   // needs the Notification class
     //private val messageLog: LogSource<Message>               // needs the Message class
 ) : EntrantInterface by entrant, Owner by owner {
@@ -137,6 +139,19 @@ class Admin(
 
         }
     }
+    // ---- ratings and reviews (US 03.09.01, 03.10.01) ----------------------------------------------------
+
+    /** All ratings of one campsite, newest first, so the admin can check them. */
+    fun browseRatings(campsiteId: String, onResult: (Result<List<Rating>>) -> Unit) =
+        ratingSystem.load(campsiteId, onResult)
+
+    /** Removes a rating that violates app policy, stars and comment, and updates the average (US 03.09.01). */
+    fun removeRating(rating: Rating, onDone: (Result<Unit>) -> Unit = {}) =
+        ratingSystem.remove(rating, onDone)
+
+    /** Removes only the written review of a rating that violates app policy; the stars stay (US 03.10.01). */
+    fun removeReview(rating: Rating, onDone: (Result<Unit>) -> Unit = {}) =
+        ratingSystem.removeReview(rating, onDone)
 
     // ---- logs (US 03.08.01, 03.12.01) -------------------------------------------------------------------
 
