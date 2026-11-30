@@ -309,10 +309,26 @@ class EntrantView(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Welcome, ${entrant.profile.name}", style = MaterialTheme.typography.headlineMedium)
-                    OutlinedButton(
-                        onClick = { message = null; showProfile(); page = Page.PROFILE },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("My profile") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { message = null; showProfile(); page = Page.PROFILE },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("My profile") }
+
+
+                         OutlinedButton(
+                            onClick = { message = null; loadReservations(); page = Page.RESERVATIONS },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Bookings") }
+
+
+                         OutlinedButton(
+                            onClick = { message = null; page = Page.INBOX },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Inbox") }
+                    }
+
+
 
                     Text("Find a campsite", style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(
