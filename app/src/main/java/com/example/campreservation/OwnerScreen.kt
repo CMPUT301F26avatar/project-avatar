@@ -109,8 +109,9 @@ class OwnerScreen(
     private var lotteryStart by mutableStateOf("")
     private var lotteryEnd by mutableStateOf("")
     private var lotteryWinners by mutableStateOf("1")
-    private var lotteryCapacity by mutableStateOf("")                       // blank = no limit
+    private var lotteryCapacity by mutableStateOf("")     // blank = no limit
     private var lotteryExtraCampsites by mutableStateOf<Set<String>>(emptySet())
+    private var winnerInfo by mutableStateOf<Map<String, Profile>>(emptyMap())   // entrantId -> profile
 
     override fun refresh() {
         load()
@@ -320,7 +321,9 @@ class OwnerScreen(
                 lotteries = list
                 for (l in list.filter { it.drawn }) {
                     // winners are stored under the HOST campsite, which may not be the one opened
-                    winners = winners + (l.lotteryId to lotteryRepo.winners(l.hostCampsiteId, l.lotteryId))
+                    val ids = lotteryRepo.winners(l.hostCampsiteId, l.lotteryId)
+                    winners = winners + (l.lotteryId to ids)
+                    loadWinnerProfiles(ids)
                 }
             } catch (e: Exception) {
                 message = "Could not load lotteries: ${e.message}"
@@ -376,6 +379,7 @@ class OwnerScreen(
                 lotteryRepo.closeRegistration(l.hostCampsiteId, l.lotteryId, ownerId)
                 val won = lotteryRepo.draw(l.hostCampsiteId, l.lotteryId, ownerId)
                 winners = winners + (l.lotteryId to won)
+                loadWinnerProfiles(won)
                 message = if (won.isEmpty()) "Drawn, but nobody had entered" else "Drawn: ${won.size} winner(s) selected"
                 loadLotteries()
             } catch (e: Exception) {
@@ -392,6 +396,15 @@ class OwnerScreen(
                 if (done.isNotEmpty()) message = "${done.size} lottery(ies) drawn automatically"
             } catch (e: Exception) {
                 message = "Could not run due draws: ${e.message}"
+            }
+        }
+    }
+
+    /** Looks up each winner's profile so the owner sees a name and email instead of an id. */
+    private fun loadWinnerProfiles(ids: List<String>) {
+        ids.filter { it !in winnerInfo }.forEach { id ->
+            profiles.findProfile(id) { result ->
+                result.onSuccess { p -> if (p != null) winnerInfo = winnerInfo + (id to p) }
             }
         }
     }
@@ -571,7 +584,15 @@ class OwnerScreen(
                     if (l.drawn) {
                         Text("Drawn")
                         val won = winners[l.lotteryId].orEmpty()
-                        Text(if (won.isEmpty()) "No winners" else "Winners: ${won.joinToString(", ")}")
+                        if (won.isEmpty()) {
+                            Text("No winners")
+                        } else {
+                            Text("Winners:", style = MaterialTheme.typography.titleSmall)
+                            won.forEach { id ->
+                                val p = winnerInfo[id]
+                                Text(if (p != null) "${p.name.ifBlank { "(no name)" }} - ${p.email}" else id)
+                            }
+                        }
                     } else if (l.hostCampsiteId == camp?.campsiteId) {
                         OutlinedButton(onClick = { confirmingDraw = l }) { Text("End registration and draw") }
                     } else {
