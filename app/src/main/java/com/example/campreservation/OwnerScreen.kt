@@ -51,7 +51,8 @@ class OwnerScreen(
     private val ownerId: String,
     private val profiles: ProfileRepository,
     private val campsites: CampsiteRepository,
-    private val images: ImageRepository = ImageRepository()
+    private val images: ImageRepository = ImageRepository(),
+    private val ratingSystem: RatingSystem = RatingSystem()
 ) : Screen() {
 
     private enum class Page { PROFILE, HOME, REGISTER }
@@ -87,6 +88,8 @@ class OwnerScreen(
 
     // the campsite being edited, or null when the form is registering a new one
     private var editing by mutableStateOf<Campsite?>(null)
+
+    private var averages by mutableStateOf<Map<String, Double>>(emptyMap())   // campsiteId -> average
 
     override fun refresh() {
         load()
@@ -126,8 +129,21 @@ class OwnerScreen(
     private fun loadCampsites() {
         campsites.getByOwner(ownerId) { result ->
             result
-                .onSuccess { myCampsites = it }
+                .onSuccess {
+                    myCampsites = it
+                    loadAverages(it)
+                }
                 .onFailure { message = "Could not load your campsites: ${it.message}" }
+        }
+    }
+
+    private fun loadAverages(list: List<Campsite>) {
+        list.forEach { camp ->
+            ratingSystem.load(camp.campsiteId) { result ->
+                result.onSuccess { ratings ->
+                    RatingSystem.average(ratings)?.let { averages = averages + (camp.campsiteId to it) }
+                }
+            }
         }
     }
 
@@ -318,6 +334,7 @@ class OwnerScreen(
                     Text(camp.campName, style = MaterialTheme.typography.titleMedium)
                     Text(camp.location)
                     Text("Up to ${camp.maxOccupancy} guests - $${camp.pricePerNight} per night")
+                    Text(averages[camp.campsiteId]?.let { "Rating: %.1f / 5".format(it) } ?: "No ratings yet")
                 }
             }
         }
