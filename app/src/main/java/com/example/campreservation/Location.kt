@@ -12,7 +12,7 @@ data class Location(
 ) {
 
     // Makes the Location of a campsite: its address text plus its pin, if it has
-    /*constructor(campsite: Campsite) : this(campsite.location, campsite.latitude, campsite.longitude)*/
+    constructor(campsite: Campsite) : this(campsite.location, campsite.latitude, campsite.longitude)
 
     // Returns true if the owner placed a pin on the map.
     fun hasCoordinates(): Boolean {

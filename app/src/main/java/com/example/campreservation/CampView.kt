@@ -9,6 +9,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 
 enum class UserRole { ENTRANT, OWNER, ADMIN }
 
@@ -24,6 +31,7 @@ fun CampView(
     onManageLottery: () -> Unit,
     onRemoveCampsite: () -> Unit,
     onBack: () -> Unit,
+    onViewCalendar: () -> Unit = {},
     extra: @Composable ColumnScope.() -> Unit = {}
 ) {
     Column(
@@ -49,6 +57,32 @@ fun CampView(
 
         Text("Rules: ${campsite.rules}")
         Text("Cancellation policy: ${campsite.cancellationPolicy}")
+
+        // Map: only if the owner placed a pin
+        /**
+        val place = Location(campsite)
+        if (place.hasCoordinates()) {
+            MapView().Content(location = place, modifier = Modifier.fillMaxWidth().height(200.dp))
+        }
+        **/
+        
+        // Calendar button
+        OutlinedButton(onClick = onViewCalendar) {
+            Text(if (role == UserRole.OWNER) "Open dates and bookings" else "See available dates")
+        }
+
+        // QR code for owners (and admins) to print and share (US 02.02.01)
+        if (role == UserRole.OWNER || role == UserRole.ADMIN) {
+            val qrText = QRCode(campsite.campsiteId).getText()
+            // remember(...) draws the picture once instead of every time the screen redraws
+            val qrBitmap = remember(qrText) { makeQrBitmap(qrText) }
+            Text("Campsite QR code")
+            Image(
+                bitmap = qrBitmap.asImageBitmap(),
+                contentDescription = "Campsite QR code",
+                modifier = Modifier.size(220.dp)
+            )
+        }
         
         // Entrants: join or leave waitlist, only if a lottery is active
         if (role == UserRole.ENTRANT && lotteryActive) {
@@ -72,4 +106,20 @@ fun CampView(
 
         extra()
     }
+}
+
+/**
+ * Draws a QR code picture for [text] (used by CampView above).
+ * The ZXing library turns the text into a grid of true/false squares (a BitMatrix):
+ * true = black square, false = white square. We copy that grid onto a Bitmap, pixel by pixel.
+ */
+private fun makeQrBitmap(text: String, size: Int = 512): Bitmap {
+    val grid = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
+    val bitmap = Bitmap.createBitmap(grid.width, grid.height, Bitmap.Config.RGB_565)
+    for (x in 0 until grid.width) {
+        for (y in 0 until grid.height) {
+            bitmap.setPixel(x, y, if (grid.get(x, y)) Color.BLACK else Color.WHITE)
+        }
+    }
+    return bitmap
 }
