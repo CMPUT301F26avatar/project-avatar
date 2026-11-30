@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,6 +57,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.text.style.TextDecoration
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -106,8 +108,8 @@ class EntrantView(
     private var dateFrom by mutableStateOf("")
     private var dateTo by mutableStateOf("")
     private var datesApplied by mutableStateOf(false)
-    private var appliedStart by mutableStateOf(0L)   
-    private var appliedEnd by mutableStateOf(0L)
+    private var appliedStart by mutableLongStateOf(0L)
+    private var appliedEnd by mutableLongStateOf(0L)
     private var busyIds by mutableStateOf<Set<String>>(emptySet())
     private var codeText by mutableStateOf("")
     private var allCampsites by mutableStateOf<List<Campsite>>(emptyList())
@@ -343,7 +345,7 @@ class EntrantView(
                 onWaitlist = joined
                 lotteries.lastOrNull()?.let { latest ->
                     outcomeListener = entrant.listenToOutcome(latest.hostCampsiteId, latest.lotteryId, lotteryRepo) { r ->
-                        r.onSuccess { 
+                        r.onSuccess {
                             outcome = it
                             if (it == LotteryOutcome.WON) loadStayOptions(latest)
                         }
@@ -449,7 +451,7 @@ class EntrantView(
 
     private fun nextDay(time: Long): Long=
         Calendar.getInstance().apply{ timeInMillis = time; add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
- 
+
     /**
     private fun availableNights(window: Lottery): List<String> {
         val start = parseDay(window.bookingStart) ?: return emptyList ()
@@ -483,7 +485,7 @@ class EntrantView(
 
     private fun dayAfter(isoDay: String): String = iso(Date(nextDay(parseDay(isoDay) ?: 0L)))
 
-    private fun book(camp: Campsite, from: String, to: String, guestText: String) {
+    private fun book(camp: Campsite, from: String, to: String, guestText: String, rulesAccepted: Boolean) {
         val start = parseDay(from)
         val end = parseDay(to)
         val count = guestText.trim(). toIntOrNull()
@@ -501,7 +503,7 @@ class EntrantView(
             }
         }
 
-        entrant.makeReservation(camp, start, end, count, reservationRepo) { result ->
+        entrant.makeReservation(camp, start, end, count, reservationRepo, rulesAccepted) { result ->
             result
                 .onSuccess { reservation ->
                     confirmed = reservation
@@ -782,12 +784,15 @@ class EntrantView(
 
 
         //booking
-        if (window == null) {
-            var from by remember { mutableStateOf("") }
-            var to by remember {mutableStateOf("")}
-            var bookGuests by remember {mutableStateOf("1")}
+        var from by remember { mutableStateOf("") }
+        var to by remember {mutableStateOf("")}
+        var bookGuests by remember {mutableStateOf("1")}
+        var agreed by remember { mutableStateOf(false) }   // US 02.11.01: ticked "I have read the rules"?
 
         Text("Book a stay", style = MaterialTheme.typography.titleMedium )
+        if (window != null && outcome != LotteryOutcome.WON){
+            Text(" Only lottery winners can reserve dates for campsite.")
+        } else{
             OutlinedTextField(
                 value = from, onValueChange = { from = it },
                 label = { Text("Check-in (YYYY-MM-DD)") }, singleLine = true,
@@ -804,13 +809,20 @@ class EntrantView(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(onClick = {book(camp, from, to, bookGuests) }, modifier = Modifier.fillMaxWidth()) {Text("Reserve")}
-       } else if (outcome != LotteryOutcome.WON) {
-            Text("Book a stay", style = MaterialTheme.typography.titleMedium)
-            Text(" Only lottery winners can reserve dates for this campsite.")
+            // US 02.11.01: show the rules and policy, and make the entrant confirm before reserving
+            Text("Campsite rules: ${camp.rules.ifBlank { "None listed" }}", style = MaterialTheme.typography.bodySmall)
+            Text("Cancellation policy: ${camp.cancellationPolicy.ifBlank { "None listed" }}", style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = agreed, onCheckedChange = { agreed = it })
+                Text("I have read and agree to the campsite rules and cancellation policy", modifier = Modifier.weight(1f))
+            }
+            Button(
+                onClick = { book(camp, from, to, bookGuests, agreed) },
+                enabled = agreed,   // greyed out until the box is ticked
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Reserve") }
         }
     }
-
 
     @Composable
     private fun ProfileSection() {
@@ -994,7 +1006,7 @@ class EntrantView(
                 CampsiteCard(camp.toRow()) {openCampsite(camp)}
             }
 
-            
+
         }
     }
 
@@ -1116,7 +1128,7 @@ class EntrantView(
         val lastCal = Calendar.getInstance().apply { timeInMillis = windowEnd }
         val lastOffset = (lastCal.get(Calendar.YEAR) - firstCal.get(Calendar.YEAR)) * 12 +
             (lastCal.get(Calendar.MONTH) - firstCal.get(Calendar.MONTH))
-        var offset by remember { mutableStateOf(0) }
+        var offset by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
         val month = Calendar.getInstance().apply {
             timeInMillis = windowStart

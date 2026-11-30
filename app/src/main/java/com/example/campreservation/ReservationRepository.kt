@@ -103,6 +103,19 @@ class ReservationRepository(
          .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    fun reject(reservationId: String, ownerId: String, onResult: (Result<Unit>) -> Unit) {
+        val ref = reservations.document(reservationId)
+        db.runTransaction { tx ->
+            val r = checkNotNull(tx.get(ref).toObject(Reservation::class.java)) { "Reservation not found" }
+            check(r.ownerId == ownerId) { "That reservation is not for one of your campsites" }
+            check(r.isActive()) { "Only active reservations can be rejected" }
+            tx.update(ref, "status", Reservation.STATUS_REJECTED)
+            r.nightKeys().forEach { tx.delete(nightDoc(r.campsiteId, it)) }
+            null
+        }.addOnSuccessListener { onResult(Result.success(Unit)) }
+            .addOnFailureListener { onResult(Result.failure(it)) }
+    }
+
     fun delete(reservationId: String, onResult: (Result<Unit>) -> Unit){
         val ref = reservations.document(reservationId)
         db.runTransaction { tx ->
@@ -138,6 +151,23 @@ class ReservationRepository(
 
     }
 
+
+    /**
+     * Observes reservations for one campsite, including changes to their status.
+     *
+     * @param campsiteId ID of the campsite to observe.
+     * @param onChange Receives the current reservations or a listener failure.
+     * @return Registration to remove when observation ends.
+     */
+    fun listenToCampsiteReservations(
+        campsiteId: String,
+        onChange: (Result<List<Reservation>>) -> Unit
+    ): ListenerRegistration =
+        reservations.whereEqualTo("campsiteId", campsiteId).addSnapshotListener { snapshot, error ->
+            val result = if (error != null) Result.failure(error)
+            else runCatching { checkNotNull(snapshot).toObjects(Reservation::class.java) }
+            onChange(result)
+        }
 
     fun listenToEntrantReservations(
         deviceId: String,

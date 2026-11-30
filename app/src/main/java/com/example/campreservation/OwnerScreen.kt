@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 //import androidx.compose.foundation.layout.height
 
 /**
@@ -51,6 +54,9 @@ import kotlinx.coroutines.launch
  *                 when [editing] is set, changes an existing one (US 02.01.03).
  *  LOTTERIES    - the lotteries of one campsite, with a manual "end registration and draw" button.
  *  LOTTERY_FORM - publishes a lottery (winners, waitlist capacity, extra campsites).
+ *  RESERVATIONS - active, past and cancelled/rejected reservations for the owner's campsites,
+ *                 grouped by campsite, with a "Reject reservation" button on active ones.
+ *  From campsite details, the owner can view currently booked nights (US 02.06.01).
  * The owner is "logged in" by device id, the same way entrants are.
  */
 
@@ -62,12 +68,16 @@ class OwnerScreen(
     private val reservations: ReservationRepository = ReservationRepository(),
     private val images: ImageRepository = ImageRepository(),
     private val ratingSystem: RatingSystem = RatingSystem(),
-    private val lotteryRepo: LotteryRepository = LotteryRepository()
+    private val lotteryRepo: LotteryRepository = LotteryRepository(),
+    notificationStore: NotificationStore = NotificationLog()
 ) : Screen() {
 
-    private enum class Page { PROFILE, HOME, REGISTER, LOTTERIES, LOTTERY_FORM }
+    private enum class Page { PROFILE, HOME, REGISTER, LOTTERIES, LOTTERY_FORM, RESERVATIONS }
 
     override val role = UserRole.OWNER
+
+    // sends an inbox notification to the entrant when their reservation is rejected
+    private val notifier = NotificationService(notificationStore, profiles::findProfile)
 
     private var page by mutableStateOf(Page.PROFILE)
     private var profile = Profile(deviceId = ownerId, role = UserRole.OWNER.name)
@@ -99,12 +109,16 @@ class OwnerScreen(
     private var pinLat by mutableStateOf<Double?>(null)         // map pin on the register form
     private var pinLng by mutableStateOf<Double?>(null)
     private var selected by mutableStateOf<Campsite?>(null)     // campsite opened from "My campsites"
-    private var calendarFor by mutableStateOf<Campsite?>(null)  // campsite whose calendar is open
+    private var bookingsFor by mutableStateOf<Campsite?>(null)
 
     // the campsite being edited, or null when the form is registering a new one
     private var editing by mutableStateOf<Campsite?>(null)
 
     private var averages by mutableStateOf<Map<String, Double>>(emptyMap())   // campsiteId -> average
+
+    // reservations for this owner's campsites
+    private var ownerReservations by mutableStateOf<List<Reservation>>(emptyList())
+    private var confirmingReject by mutableStateOf<Reservation?>(null)        // reservation waiting for reject confirmation
 
     // lotteries of one campsite (LotteryRepository uses suspend functions, so they run in this scope)
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -216,7 +230,7 @@ class OwnerScreen(
         confirmingDelete = false
         // Take the owner's listings down too, so entrants can't find campsites nobody manages
         campsites.getByOwner(ownerId) { result ->
-          result.onSuccess { list -> list.forEach { campsites.delete(it.campsiteId) {} } }
+            result.onSuccess { list -> list.forEach { campsites.delete(it.campsiteId) {} } }
         }
         profiles.removeProfile(profile) { result ->
             result
@@ -330,6 +344,40 @@ class OwnerScreen(
             result
                 .onSuccess { image -> campsites.setImageUrl(campsiteId, image.url) { loadCampsites() } }
                 .onFailure { message = "Campsite saved, but the photo failed: ${it.message}" }
+        }
+    }
+
+    // ---------- reservations ----------
+
+    private fun day(time: Long): String =
+        SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(time))
+
+    /** Only reservations for this owner's campsites (the query and the filter both check ownerId). */
+    private fun loadReservations() {
+        reservations.getByOwner(ownerId) { result ->
+            result
+                .onSuccess { list ->
+                    ownerReservations = list.filter { it.isForCampsiteOwner(ownerId) }
+                    loadWinnerProfiles(ownerReservations.map { it.deviceId }.distinct())   // so we can show guest names
+                }
+                .onFailure { message = "Could not load reservations: ${it.message}" }
+        }
+    }
+
+    /** Rejects an active reservation: it is marked REJECTED, the dates are freed, and the guest is notified. */
+    private fun rejectReservation(r: Reservation) {
+        reservations.reject(r.reservationId, ownerId) { result ->
+            result
+                .onSuccess {
+                    message = "Reservation rejected"
+                    notifier.send(
+                        r.deviceId, "Reservation rejected",
+                        "The owner of ${r.campName} rejected your reservation for ${day(r.startDate)} to ${day(r.endDate)}.",
+                        "RESERVATION"
+                    )
+                    loadReservations()
+                }
+                .onFailure { message = "Could not reject: ${it.message}" }
         }
     }
 
@@ -458,18 +506,11 @@ class OwnerScreen(
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }
-        /*
-        val calendarCamp = calendarFor
-        if (calendarCamp != null) {
-            CalendarView(
-                campsite = calendarCamp, isOwner = true,
-                reservations = reservations, campsites = campsites,
-                // back to "My campsites" and reload, so the new open dates are used next time
-                onBack = { calendarFor = null; selected = null; loadCampsites() }
-            )
+        val bookings = bookingsFor
+        if (bookings != null) {
+            BookedDatesView(bookings, reservations, onBack = { bookingsFor = null })
             return
         }
-        */
 
         val open = selected
         if (open != null) {
@@ -481,7 +522,7 @@ class OwnerScreen(
                 onManageLottery = { selected = null; openLotteries(open) },
                 onRemoveCampsite = { selected = null; confirmingDeleteCampsite = open },
                 onBack = { selected = null },
-                onViewCalendar = { calendarFor = open }
+                onViewCalendar = { bookingsFor = open }
             )
             return
         }
@@ -499,6 +540,7 @@ class OwnerScreen(
                 page == Page.HOME -> HomeSection()
                 page == Page.LOTTERIES -> LotteriesSection()
                 page == Page.LOTTERY_FORM -> LotteryFormSection()
+                page == Page.RESERVATIONS -> ReservationsSection()
                 else -> RegisterSection()
             }
 
@@ -536,6 +578,17 @@ class OwnerScreen(
                 dismissButton = { TextButton(onClick = { confirmingDraw = null }) { Text("Cancel") } }
             )
         }
+
+        // confirm before rejecting a reservation
+        confirmingReject?.let { r ->
+            AlertDialog(
+                onDismissRequest = { confirmingReject = null },
+                title = { Text("Reject this reservation?") },
+                text = { Text("${day(r.startDate)} to ${day(r.endDate)} at \"${r.campName}\" will be cancelled and the dates freed up. The guest will be notified.") },
+                confirmButton = { TextButton(onClick = { confirmingReject = null; rejectReservation(r) }) { Text("Reject") } },
+                dismissButton = { TextButton(onClick = { confirmingReject = null }) { Text("Keep") } }
+            )
+        }
     }
 
     @Composable
@@ -545,6 +598,10 @@ class OwnerScreen(
             onClick = { message = null; clearCampsiteForm(); page = Page.REGISTER },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Register a campsite") }
+        OutlinedButton(
+            onClick = { message = null; loadReservations(); page = Page.RESERVATIONS },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Reservations") }
         OutlinedButton(
             onClick = { message = null; showProfile(); page = Page.PROFILE },
             modifier = Modifier.fillMaxWidth()
@@ -763,6 +820,58 @@ class OwnerScreen(
             onClick = { message = null; page = Page.LOTTERIES },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Cancel") }
+    }
+
+    /** Active, past and cancelled/rejected reservations, one card per campsite the owner owns. */
+    @Composable
+    private fun ReservationsSection() {
+        val now = System.currentTimeMillis()
+        Text("Reservations", style = MaterialTheme.typography.headlineMedium)
+        OutlinedButton(
+            onClick = { message = null; page = Page.HOME },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Back") }
+
+        if (ownerReservations.isEmpty()) Text("No reservations for your campsites yet")
+
+        // one card per campsite
+        ownerReservations.groupBy { it.campsiteId }.forEach { (campId, list) ->
+            val campName = myCampsites.firstOrNull { it.campsiteId == campId }?.campName
+                ?: list.first().campName.ifBlank { campId }
+            val active = list.filter { it.isActive() && it.endDate >= now }.sortedBy { it.startDate }
+            val past = list.filter { it.isActive() && it.endDate < now }
+            val cancelled = list.filter { !it.isActive() }   // cancelled by guest or rejected by owner
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(campName, style = MaterialTheme.typography.titleLarge)
+
+                    Text("Active (${active.size})", style = MaterialTheme.typography.titleMedium)
+                    if (active.isEmpty()) Text("None")
+                    active.forEach { OwnerReservationRow(it, canReject = it.canReject(now)) }
+
+                    Text("Past (${past.size})", style = MaterialTheme.typography.titleMedium)
+                    if (past.isEmpty()) Text("None")
+                    past.forEach { OwnerReservationRow(it, canReject = false) }
+
+                    Text("Cancelled / rejected (${cancelled.size})", style = MaterialTheme.typography.titleMedium)
+                    if (cancelled.isEmpty()) Text("None")
+                    cancelled.forEach { OwnerReservationRow(it, canReject = false) }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun OwnerReservationRow(r: Reservation, canReject: Boolean) {
+        val guest = winnerInfo[r.deviceId]
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(guest?.name?.ifBlank { null } ?: "Guest", style = MaterialTheme.typography.titleSmall)
+            if (guest != null && guest.email.isNotBlank()) Text(guest.email, style = MaterialTheme.typography.bodySmall)
+            Text("${day(r.startDate)} to ${day(r.endDate)} - ${r.guests} guest(s)")
+            Text("Total: $${"%.2f".format(r.totalPrice)} - ${r.statusLabel()}", style = MaterialTheme.typography.bodySmall)
+            if (canReject) OutlinedButton(onClick = { confirmingReject = r }) { Text("Reject reservation") }
+        }
     }
 
     @Composable

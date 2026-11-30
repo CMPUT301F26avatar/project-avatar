@@ -68,7 +68,7 @@ fun CampView(
 
         // Calendar button
         OutlinedButton(onClick = onViewCalendar) {
-            Text(if (role == UserRole.OWNER) "Open dates and bookings" else "See available dates")
+            Text(if (role == UserRole.OWNER) "View booked dates" else "See available dates")
         }
 
         // QR code for owners (and admins) to print and share (US 02.02.01)

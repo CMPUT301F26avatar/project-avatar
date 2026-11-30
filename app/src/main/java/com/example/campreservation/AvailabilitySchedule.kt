@@ -17,6 +17,20 @@ class AvailabilitySchedule(
     // The confirmed reservations, earliest dates first
     fun bookedReservations(): List<Reservation> = booked.sortedBy { it.startDate }
 
+    /**
+     * Lists each confirmed stay's remaining booked nights, starting with the earliest.
+     *
+     * @param now Time used to determine today's date in the same local calendar as booking night keys.
+     * @return Inclusive yyyyMMdd ranges. Checkout is excluded.
+     */
+    fun currentBookedDateRanges(now: Long = System.currentTimeMillis()): List<ClosedRange<String>> {
+        val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now))
+        return bookedReservations().mapNotNull { reservation ->
+            val remaining = reservation.nightKeys().dropWhile { it < today }
+            remaining.firstOrNull()?.let { it..remaining.last() }
+        }
+    }
+
     // Returns true if the day selected is open by the campsite owner
     /*fun isOpen(day: Long): Boolean {
         val afterStart = campsite.availableFrom == 0L || day >= campsite.availableFrom

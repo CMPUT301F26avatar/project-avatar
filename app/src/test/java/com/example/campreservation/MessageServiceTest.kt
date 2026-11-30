@@ -17,6 +17,43 @@ class FakeMessageStore(private val failWith: Exception? = null) : MessageStore {
     override fun markRead(messageId: String, onDone: (Result<Unit>) -> Unit) = onDone(Result.success(Unit))
 }
 
+/** In-memory notification store for the message service tests. */
+private class FakeNotificationStore : NotificationStore {
+    val added = mutableListOf<Notification>()
+
+    override fun add(notification: Notification, onDone: (Result<Unit>) -> Unit) {
+        added.removeAll { it.notificationId == notification.notificationId }
+        added.add(notification)
+        onDone(Result.success(Unit))
+    }
+
+    override fun forRecipient(recipientId: String, callback: (Result<List<Notification>>) -> Unit) =
+        callback(Result.success(added.filter { it.recipientId == recipientId }))
+
+    override fun sentBy(senderId: String, callback: (Result<List<Notification>>) -> Unit) =
+        callback(Result.success(added.filter { it.senderId == senderId }))
+
+    override fun all(callback: (Result<List<Notification>>) -> Unit) =
+        callback(Result.success(added.toList()))
+
+    override fun markRead(notificationId: String, onDone: (Result<Unit>) -> Unit) {
+        val index = added.indexOfFirst { it.notificationId == notificationId }
+        if (index == -1) {
+            onDone(Result.failure(IllegalArgumentException("Notification not found")))
+            return
+        }
+        added[index] = added[index].copy(read = true)
+        onDone(Result.success(Unit))
+    }
+
+    override fun deleteForChat(recipientId: String, relatedUserId: String, onDone: (Result<Unit>) -> Unit) {
+        added.removeAll {
+            it.recipientId == recipientId && it.relatedUserId == relatedUserId && it.type == NotificationType.MESSAGE
+        }
+        onDone(Result.success(Unit))
+    }
+}
+
 class MessageServiceTest {
 
     @Test fun send_validMessage_isStoredAndTrimmed() {

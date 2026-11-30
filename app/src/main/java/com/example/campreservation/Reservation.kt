@@ -18,7 +18,8 @@ data class Reservation(
     val guests: Int = 1,
     val totalPrice: Double = 0.0,
     val status: String = STATUS_CONFIRMED,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val rulesAccepted: Boolean = false
 ){
 
     fun validationError(): String? = when{
@@ -29,10 +30,35 @@ data class Reservation(
         guests < 1 -> "At least one guest is required for reservation"
         else -> null
     }
+    /**
+     * Checks a NEW booking made by an entrant (US 02.11.01): the entrant must have confirmed
+     * they read the campsite rules and cancellation policy, and the usual checks must pass.
+     * Returns a message saying what's wrong, or null if the booking can go ahead.
+     */
+    fun newBookingError(): String? {
+        if (!rulesAccepted) {
+            return "Please confirm you have read the campsite rules and cancellation policy"
+        }
+        return validationError()
+    }
 
     @Exclude fun isActive() = status == STATUS_CONFIRMED
     @Exclude fun isCancelled() = status == STATUS_CANCELLED
+    @Exclude fun isRejected() = status == STATUS_REJECTED
     fun isOwnedBy(userId: String) = deviceId == userId
+
+    // owner can only reject active reservations that haven't finished yet
+    fun canReject(now: Long = System.currentTimeMillis()): Boolean = isActive() && endDate > now
+
+    // does this reservation belong to one of this owner's campsites?
+    fun isForCampsiteOwner(userId: String) = ownerId == userId
+
+    fun statusLabel(): String = when (status) {
+        STATUS_CONFIRMED -> "Confirmed"
+        STATUS_CANCELLED -> "Cancelled"
+        STATUS_REJECTED -> "Rejected by owner"
+        else -> status
+    }
 
     fun overlaps(start: Long, end: Long): Boolean = startDate< end && start< endDate
 
@@ -54,10 +80,11 @@ data class Reservation(
     companion object {
         const val STATUS_CONFIRMED = "CONFIRMED"
         const val STATUS_CANCELLED = "CANCELLED"
+        const val STATUS_REJECTED = "REJECTED"
 
         private const val DAY_MS = 86_400_000.0
 
-        fun nightsBetween(start: Long, end: Long): Long = 
+        fun nightsBetween(start: Long, end: Long): Long =
             maxOf(((end - start) / DAY_MS).roundToLong(), 0L)
 
         fun forCampsite(
@@ -65,7 +92,8 @@ data class Reservation(
             deviceId: String,
             startDate: Long,
             endDate: Long,
-            guests: Int
+            guests: Int,
+            rulesAccepted: Boolean = false
         ):  Reservation {
             return Reservation(
                 campsiteId = campsite.campsiteId,
@@ -75,7 +103,8 @@ data class Reservation(
                 startDate = startDate,
                 endDate = endDate,
                 guests = guests,
-                totalPrice = nightsBetween(startDate, endDate) * campsite.pricePerNight
+                totalPrice = nightsBetween(startDate, endDate) * campsite.pricePerNight,
+                rulesAccepted = rulesAccepted
             )
         }
     }
