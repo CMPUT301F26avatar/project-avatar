@@ -1,3 +1,7 @@
+/*
+ * Stores lottery listings and outcomes in Firestore and coordinates draws with waitlist changes.
+ * The primary owner UI has no action that runs a draw.
+ */
 package com.example.campreservation
 
 import com.google.firebase.firestore.FirebaseFirestore
@@ -5,11 +9,30 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.tasks.await
 
+/**
+ * Persists lotteries under their campsite and stores outcomes on individual entrant entries.
+ *
+ * @constructor Creates a lottery repository for the given Firestore instance.
+ * @param db Firestore instance used for listings, waitlists, and draws.
+ */
 class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.getInstance()) {
     private fun campsite(id: String) = db.collection("campsites").document(id)
 
+    /**
+     * Allocates a lottery document ID without publishing a listing.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @return A generated lottery document ID.
+     */
     fun newId(campsiteId: String) = campsite(campsiteId).collection("lotteries").document().id
 
+    /**
+     * Publishes a new lottery in a transaction after checking ownership and that registration is open.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @param ownerId ID to compare with the stored owner ID.
+     * @param lottery New lottery listing to publish.
+     */
     suspend fun publish(campsiteId: String, ownerId: String, lottery: Lottery) {
         val camp = campsite(campsiteId)
         val listing = camp.collection("lotteries").document(lottery.lotteryId)
@@ -21,11 +44,24 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         }.await()
     }
 
+    /**
+     * Loads the lotteries for a campsite.
+     *
+     * @param campsiteId ID of the campsite whose lotteries should be loaded.
+     * @return Listings sorted by booking start date.
+     */
     suspend fun listings(campsiteId: String): List<Lottery> =
         campsite(campsiteId).collection("lotteries").get().await()
             .toObjects(Lottery::class.java).sortedBy { it.bookingStart }
 
-    /** Commits all entrant outcomes together and returns the winning entrant IDs. */
+    /**
+     * Draws winners and commits all outcomes together. A concurrent waitlist change causes the draw to fail and requires a retry.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @param lotteryId ID of the lottery to draw.
+     * @param ownerId ID to compare with the stored owner ID.
+     * @return IDs of the winning entrants.
+     */
     suspend fun draw(campsiteId: String, lotteryId: String, ownerId: String): List<String> {
         val camp = campsite(campsiteId)
         val listing = camp.collection("lotteries").document(lotteryId)
@@ -48,11 +84,26 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         }.await()
     }
 
+    /**
+     * Queries entries with a stored winning outcome.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @param lotteryId ID of the lottery whose results should be loaded.
+     * @return IDs of the entrants recorded as winners.
+     */
     suspend fun winners(campsiteId: String, lotteryId: String): List<String> =
         campsite(campsiteId).collection("lotteries").document(lotteryId).collection("entrants")
             .whereEqualTo("outcome", LotteryOutcome.WON.name).get().await().documents.map { it.id }
 
-    /** Observes the stored result. A missing entry or a pending draw yields null. */
+    /**
+     * Subscribes to one entrant's lottery entry.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @param lotteryId ID of the lottery to observe.
+     * @param entrantId ID of the entrant whose result should be observed.
+     * @param onChange Receives the outcome, null when missing or pending, or a listener failure.
+     * @return Registration to remove when observation ends.
+     */
     fun listenToOutcome(
         campsiteId: String, lotteryId: String, entrantId: String,
         onChange: (Result<LotteryOutcome?>) -> Unit
@@ -63,6 +114,13 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
                 else onChange(runCatching { snapshot?.getString("outcome")?.let(LotteryOutcome::valueOf) })
             }
 
+    /**
+     * Creates the waitlist wrapper for a lottery.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @param lotteryId ID of the lottery whose entries should be managed.
+     * @return A waitlist backed by the lottery's entrants subcollection.
+     */
     fun waitlist(campsiteId: String, lotteryId: String): Waitlist {
         val listing = campsite(campsiteId).collection("lotteries").document(lotteryId)
         return Waitlist(db, lotteryDocument = listing)

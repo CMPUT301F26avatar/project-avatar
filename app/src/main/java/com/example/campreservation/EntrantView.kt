@@ -1,3 +1,7 @@
+/*
+ * Renders profile setup, campsite search and details, and the entrant inbox.
+ * Waitlist actions, booking controls, and live rating averages are still unwired.
+ */
 package com.example.campreservation
 
 import android.content.Context
@@ -40,6 +44,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
+/**
+ * Maintains entrant screens and delegates profile, listing, photo, and inbox operations to their data sources.
+ *
+ * @constructor Creates the entrant screen with repositories and inbox stores.
+ * @param entrant Model of the current entrant.
+ * @param profiles Repository used to load and save profiles.
+ * @param campsites Repository used to load listings.
+ * @param images Repository used to store profile photos.
+ * @param notifications Store used for inbox notifications.
+ * @param messages Store used for inbox messages.
+ */
 class EntrantView(
     private val entrant: Entrant,
     private val profiles: ProfileRepository,
@@ -49,8 +64,10 @@ class EntrantView(
     private val messages: MessageStore = MessageLog()
 ) : Screen() {
 
+    /** Main pages for the entrant profile and campsite search. */
     private enum class Page { PROFILE, HOME }
 
+    /** Entrant role used for this screen. */
     override val role = UserRole.ENTRANT
 
     private var page by mutableStateOf(Page.PROFILE)
@@ -81,6 +98,7 @@ class EntrantView(
         ).also { it.onBack = { showingInbox = false } }
     }
 
+    /** Reloads profile state and, for a saved profile, the campsite list. */
     override fun refresh() {
         load()
     }
@@ -197,6 +215,7 @@ class EntrantView(
         }
     }
 
+    /** Renders the profile form, campsite search, selected campsite, or inbox according to the active state. */
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }
@@ -399,6 +418,17 @@ class EntrantView(
     }
 }
 
+/**
+ * Holds the listing fields displayed by an entrant search result.
+ *
+ * @constructor Creates a row for the campsite list.
+ * @param id ID of the campsite represented by the row.
+ * @param name Display name of the campsite.
+ * @param locationSummary Location label shown to entrants.
+ * @param maxOccupancy Maximum number of guests.
+ * @param averageRating Average rating or zero when unavailable.
+ * @param imageUrl Optional display source for the campsite photo.
+ */
 data class CampsiteRow(
     val id: String,
     val name: String,
@@ -408,6 +438,11 @@ data class CampsiteRow(
     val imageUrl: String? = null
 )
 
+/**
+ * Projects the listing into a search result row. The current mapping uses zero for the rating.
+ *
+ * @return Row containing the campsite fields shown in search.
+ */
 fun Campsite.toRow() = CampsiteRow(
     id = campsiteId,
     name = campName,

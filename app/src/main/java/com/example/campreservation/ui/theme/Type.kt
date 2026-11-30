@@ -1,3 +1,6 @@
+/*
+ * Defines the shared Material typography, including the app's large body text style.
+ */
 package com.example.campreservation.ui.theme
 
 import androidx.compose.material3.Typography
@@ -7,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 // Set of Material typography styles to start with
+/** Typography passed to the app's Material theme. */
 val Typography = Typography(
     bodyLarge = TextStyle(
         fontFamily = FontFamily.Default,

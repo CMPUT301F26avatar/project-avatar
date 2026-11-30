@@ -1,10 +1,15 @@
+/*
+ * Tests in-app notification delivery with an in-memory store and a stub profile lookup.
+ */
 package com.example.campreservation
 
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertTrue
 import org.junit.Test
 
+/** Groups notification delivery tests and their in-memory store. */
 class NotificationServiceTest {
+    /** In-memory store that captures notifications written by the service. */
     class FakeNotificationStore : NotificationStore {
         val added = mutableListOf<Notification>()
         override fun add(notification: Notification, onDone: (Result<Unit>) -> Unit) {
@@ -15,6 +20,7 @@ class NotificationServiceTest {
         override fun markRead(notificationId: String, onDone: (Result<Unit>) -> Unit) = onDone(Result.success(Unit))
     }
 
+    /** Groups notification delivery tests and their in-memory store. */
     class NotificationServiceTest {
 
         private fun service(store: NotificationStore, lookup: Result<Profile?>) =

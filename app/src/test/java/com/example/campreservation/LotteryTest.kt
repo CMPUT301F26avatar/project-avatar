@@ -1,3 +1,6 @@
+/*
+ * Tests lottery booking dates and registration cutoffs.
+ */
 package com.example.campreservation
 
 import java.util.TimeZone
@@ -7,6 +10,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Checks local-midnight registration cutoff and rejection of invalid lottery inputs. */
 class LotteryTest {
     private val zone = TimeZone.getTimeZone("America/Edmonton")
 

@@ -1,53 +1,53 @@
+/*
+ * Defines the administrator model and its moderation data interfaces.
+ * Log review is still unwired. Owner removal does not wait for individual campsite deletions.
+ */
 package com.example.campreservation
 //so that I can push for pull request
 import com.example.campreservation.model.Owner
 
-/**
- * What Admin needs from the image feature (US 03.03.01, 03.06.01).
- * The team's ImageRepository should implement this.
- * The team's ImageRepository should implement this.
- */
+/** Provides the image operations needed by the moderation model. */
 interface ImageSource {
+    /**
+     * Loads all entries from this source.
+     *
+     * @param onResult Receives the entries or a load failure.
+     */
     fun getAll(onResult: (Result<List<AppImage>>) -> Unit)
 
-    /** Deletes the file from Storage and the image record. Admin clears the campsite/profile reference itself. */
+    /**
+     * Deletes the image record. The caller clears the listing or profile reference.
+     *
+     * @param image Image whose record should be deleted.
+     * @param onResult Receives the deletion result.
+     */
     fun delete(image: AppImage, onResult: (Result<Unit>) -> Unit)
 }
 
 /**
- * A read-only log (US 03.08.01, 03.12.01).
- * NotificationLog and MessageLog should implement this.
+ * Defines a read-only source for moderation logs.
+ *
+ * @param T Type of entry returned by the log.
  */
 interface LogSource<T> {
+    /**
+     * Loads all entries from this source.
+     *
+     * @param onResult Receives the entries or a load failure.
+     */
     fun getAll(onResult: (Result<List<T>>) -> Unit)
 }
 
 /**
- * The administrator (CRC card: Admin).
+ * Coordinates moderation and delegates entrant and owner operations to models with the same device ID. Backend authorization depends on Firestore security rules.
  *
- * An admin can also be an entrant and an owner with their own admin profile (US 03.11.01), so Admin
- * implements both [EntrantInterface] and [Owner] by delegating to an [Entrant] and a [CampsiteOwner]
- * that share the admin's device id. Anything those two can do, Admin can do, and when either interface
- * grows, Admin picks it up automatically.
- *
- * The moderation features are Admin's own:
- *  - browse and remove campsites            (US 03.04.01, 03.01.01)
- *  - browse and remove profiles             (US 03.05.01, 03.02.01)
- *  - remove campsite owners                 (US 03.07.01)
- *  - browse and remove images               (US 03.06.01, 03.03.01)
- *  - review notification and message logs   (US 03.08.01, 03.12.01)
- *
- * Wiring example (MainActivity):
- *   val admin = Admin(
- *       adminId = deviceId,
- *       entrant = Entrant(entrantId = deviceId),
- *       owner = CampsiteOwner(ownerId = deviceId, campsites = campsiteRepo),
- *       campsites = campsiteRepo, profileRepo = profileRepo,
- *       images = imageRepo, notificationLog = notificationLog, messageLog = messageLog,
- *   )
- *
- * NOTE: this only decides what the app offers. Real protection comes from Firestore Security Rules,
- * because anyone can modify an app on their own phone.
+ * @constructor Creates an administrator with entrant and owner delegates for the same device.
+ * @param adminId Device ID of the administrator.
+ * @param entrant Delegate for entrant operations.
+ * @param owner Delegate for owner operations.
+ * @param campsites Repository for listing moderation.
+ * @param profileRepo Repository for profile moderation.
+ * @param images Source for image moderation.
  */
 class Admin(
     val adminId: String,
@@ -67,32 +67,59 @@ class Admin(
         }
     }
 
+    /** Role used by the app to identify an administrator. */
     val role = UserRole.ADMIN
 
-    /** For AdminView's "act as entrant" and "act as owner" switch (US 03.11.01): reuse the existing views. */
+    /** Entrant model for the administrator's device. */
     val entrantSide: Entrant get() = entrant
+    /** Owner model for the administrator's device. */
     val ownerSide: CampsiteOwner get() = owner
 
     // ---- campsites (US 03.04.01, 03.01.01) --------------------------------------------------------------
 
+    /**
+     * Loads all campsite listings for moderation.
+     *
+     * @param onResult Receives the listings or a load failure.
+     */
     fun browseCampsites(onResult: (Result<List<Campsite>>) -> Unit) = campsites.getAll(onResult)
 
+    /**
+     * Requests deletion of a campsite listing.
+     *
+     * @param campsiteId ID of the listing to remove.
+     * @param onDone Receives the repository's deletion result.
+     */
     fun removeCampsite(campsiteId: String, onDone: (Result<Unit>) -> Unit = {}) =
         campsites.delete(campsiteId, onDone)
 
 
     // ---- profiles and owners (US 03.05.01, 03.02.01, 03.07.01) ------------------------------------------
 
-    /** Live list of every profile. */
+    /**
+     * Copies the profiles most recently received by the profile repository.
+     *
+     * @return A snapshot of the current profile list.
+     */
     fun browseProfiles(): List<Profile> = profileRepo.getProfiles().toList()
 
-    /** Removes a profile. An owner's profile also takes down their campsites, so no listing is left unmanaged. */
+    /**
+     * Removes a profile and also requests listing removal when the profile belongs to an owner.
+     *
+     * @param profile Profile to remove.
+     * @param onDone Receives the profile removal result or a lookup failure.
+     */
     fun removeProfile(profile: Profile, onDone: (Result<Unit>) -> Unit = {}) {
         if (profile.role == UserRole.OWNER.name) removeOwner(profile.deviceId, onDone)
         else profileRepo.removeProfile(profile, onDone)
     }
 
-    /** Removes an owner who violated app policy: all of their campsites, then their profile. */
+    /**
+     * Starts deleting the owner's listings and looks up the profile to remove.
+     *
+     * @param ownerId Device ID of the owner to remove.
+     * @param onDone Receives the result of the lookup and profile deletion path.
+     */
     fun removeOwner(ownerId: String, onDone: (Result<Unit>) -> Unit = {}) {
         campsites.getByOwner(ownerId) { found ->
             found.onFailure { onDone(Result.failure(it)); return@getByOwner }
@@ -114,9 +141,19 @@ class Admin(
 
     // ---- images (US 03.06.01, 03.03.01) -----------------------------------------------------------------
 
+    /**
+     * Loads image records for moderation.
+     *
+     * @param onResult Receives the images or a load failure.
+     */
     fun browseImages(onResult: (Result<List<AppImage>>) -> Unit) = images.getAll(onResult)
 
-    /** Deletes the image, then clears the link to it so no campsite or profile keeps a broken picture. */
+    /**
+     * Deletes the image record and requests that its campsite or profile reference be cleared.
+     *
+     * @param image Image to remove.
+     * @param onDone Receives the result forwarded by the removal flow.
+     */
     fun removeImage(image: AppImage, onDone: (Result<Unit>) -> Unit = {}) {
         images.delete(image) { deleted ->
             if (deleted.isFailure) {

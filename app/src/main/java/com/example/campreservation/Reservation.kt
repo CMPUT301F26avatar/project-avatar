@@ -117,6 +117,7 @@ data class Reservation(
         return keys
     }
 
+    /** Booking statuses, duration calculation, and the campsite booking factory. */
     companion object {
         /** Stored status for a confirmed booking. */
         const val STATUS_CONFIRMED = "CONFIRMED"

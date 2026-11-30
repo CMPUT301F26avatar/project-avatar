@@ -1,3 +1,7 @@
+/*
+ * Renders the administrator's moderation screens and embeds the entrant and owner views.
+ * Message and notification log entries are not reachable from the administrator menu.
+ */
 package com.example.campreservation.view
 
 import androidx.activity.compose.BackHandler
@@ -34,14 +38,12 @@ import com.example.campreservation.Screen
 import com.example.campreservation.UserRole
 
 /**
- * VIEW for the administrator (CRC: AdminView).
+ * Displays moderation lists, confirms removals, and delegates moderation actions to [Admin].
  *
- *  - Browse and remove campsites, profiles (owners included) and images (US 03.01 - 03.07)
- *  - Review the notification and message logs (US 03.08.01, 03.12.01)
- *  - Switch to "act as entrant" or "act as owner" with the admin's own profile (US 03.11.01). Those two
- *    modes simply show the existing EntrantView and OwnerView, built on the admin's entrant and owner sides.
- *
- * Every removal asks for confirmation first. The view only calls [Admin]; it never touches repositories.
+ * @constructor Creates the administrator view and connects callbacks from its embedded screens.
+ * @param admin Model used for moderation actions.
+ * @param entrantScreen Screen opened in entrant mode.
+ * @param ownerScreen Screen opened in owner mode.
  */
 class AdminView(
     private val admin: Admin,
@@ -49,11 +51,13 @@ class AdminView(
     private val ownerScreen: Screen
 ) : Screen() {
 
+    /** Sections available within the administrator view. */
     private enum class Page { HOME, CAMPSITES, PROFILES, IMAGES, NOTIFICATIONS, MESSAGES, AS_ENTRANT, AS_OWNER }
 
     /** A removal waiting for the admin to confirm. */
     private class Pending(val title: String, val text: String, val action: () -> Unit)
 
+    /** Administrator role used for this screen. */
     override val role = UserRole.ADMIN
 
     private var page by mutableStateOf(Page.HOME)
@@ -71,6 +75,7 @@ class AdminView(
         ownerScreen.onChangeRole = { this@AdminView.onChangeRole() }
     }
 
+    /** Reloads data for the currently selected moderation page when that page has a loader. */
     override fun refresh() {
         open(page)
     }
@@ -164,6 +169,7 @@ class AdminView(
 
     // ---------- UI ----------
 
+    /** Renders the active moderation page or embedded screen and any pending confirmation. */
     @Composable
     override fun Content() {
         BackHandler(enabled = page != Page.HOME) { open(Page.HOME) }

@@ -80,6 +80,7 @@ class Profile (
      */
     override fun toString(): String = "Profile(name = $name, email = $email, phone =  $phoneNumber)"
 
+    /** Email format used by profile contact validation. */
     companion object {
         private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
     }

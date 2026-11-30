@@ -1,3 +1,7 @@
+/*
+ * Displays campsite details and exposes actions through role-specific callbacks.
+ * The current entrant caller supplies inactive lottery state and empty waitlist callbacks.
+ */
 package com.example.campreservation
 
 import androidx.compose.foundation.layout.*
@@ -10,8 +14,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+/** Identifies the role that determines which screens and campsite actions are offered. */
 enum class UserRole { ENTRANT, OWNER, ADMIN }
 
+/**
+ * Renders campsite details and the actions available for the current role and lottery state.
+ *
+ * @param campsite Listing displayed on screen.
+ * @param role Role used to choose which actions to show.
+ * @param lotteryActive Whether entrant waitlist controls should be shown.
+ * @param isOnWaitlist Whether to show the leave action instead of join.
+ * @param onJoinWaitlist Invoked when the entrant chooses to join.
+ * @param onLeaveWaitlist Invoked when the entrant chooses to leave.
+ * @param onEditCampsite Invoked when the owner chooses to edit the listing.
+ * @param onManageLottery Invoked when the owner chooses to manage the lottery.
+ * @param onRemoveCampsite Invoked when the administrator chooses to remove the listing.
+ * @param onBack Invoked when the user selects Back.
+ */
 @Composable
 fun CampView(
     campsite: Campsite,
@@ -33,7 +52,6 @@ fun CampView(
     ) {
         OutlinedButton(onClick = onBack) { Text("Back") }
 
-        // TODO: show campsite.imageUrl here
         campsite.imageUrl?.let { PictureView(it, Modifier.fillMaxWidth().height(200.dp)) }
 
         Text(campsite.campName)

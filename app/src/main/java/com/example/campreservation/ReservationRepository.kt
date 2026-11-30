@@ -1,8 +1,18 @@
+/*
+ * Persists bookings and the per-night documents that prevent overlapping bookings.
+ * The reservation UI is still unwired. The plain save operation bypasses night locks.
+ */
 package com.example.campreservation
 
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 
+/**
+ * Reads and writes reservations and manages Firestore night locks for transactional bookings.
+ *
+ * @constructor Creates a reservation repository for the given Firestore instance.
+ * @param db Firestore instance used for booking records and transactions.
+ */
 class ReservationRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
@@ -11,6 +21,12 @@ class ReservationRepository(
     private fun nightDoc(campsiteId: String, key: String) = 
         db.collection("campsites").document(campsiteId).collection("bookedNights").document(key)
 
+    /**
+     * Validates and writes a reservation document directly. Use [saveIfAvailable] when the booking must acquire night locks.
+     *
+     * @param reservation Reservation to write.
+     * @param onResult Receives the validation or write result.
+     */
     fun save(reservation: Reservation, onResult: (Result<Unit>) -> Unit) {
         val error = reservation.validationError()
         if (error != null) {
@@ -23,6 +39,12 @@ class ReservationRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    /**
+     * Validates a booking and atomically writes it with night locks if all requested nights are free.
+     *
+     * @param reservation Reservation to save and lock.
+     * @param onResult Receives the validation or transaction result.
+     */
     fun saveIfAvailable(reservation: Reservation, onResult: (Result<Unit>) -> Unit) {
         reservation.validationError()?.let{ onResult(Result.failure(IllegalArgumentException(it))); return }
         val keys = reservation.nightKeys()
@@ -37,6 +59,14 @@ class ReservationRepository(
     }
 
 
+    /**
+     * Checks whether a campsite has an active reservation overlapping the requested interval.
+     *
+     * @param campsiteId ID of the campsite to check.
+     * @param start Inclusive check-in time in epoch milliseconds.
+     * @param end Exclusive check-out time in epoch milliseconds.
+     * @param onResult Receives true when no active reservation overlaps, false otherwise, or a load failure.
+     */
     fun isAvailable(
         campsiteId: String,
         start: Long,
@@ -48,6 +78,12 @@ class ReservationRepository(
         }
     }
 
+    /**
+     * Loads one reservation by document ID.
+     *
+     * @param reservationId ID of the booking to load.
+     * @param onResult Receives the booking, null when missing, or a failure.
+     */
     fun getById(reservationId: String, onResult: (Result<Reservation?>) -> Unit){
         reservations.document(reservationId).get()
             .addOnSuccessListener { doc ->
@@ -56,6 +92,11 @@ class ReservationRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    /**
+     * Loads the reservation collection.
+     *
+     * @param onResult Receives all reservations or a load failure.
+     */
     fun getAll(onResult: (Result<List<Reservation>>) -> Unit){
         reservations.get()
             .addOnSuccessListener { snap ->
@@ -64,6 +105,12 @@ class ReservationRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    /**
+     * Loads an entrant's reservations, latest check-in first.
+     *
+     * @param deviceId Device ID of the entrant.
+     * @param onResult Receives the bookings or a load failure.
+     */
     fun getByEntrant(deviceId: String, onResult: (Result<List<Reservation>>) -> Unit){
         reservations.whereEqualTo("deviceId", deviceId).get()
             .addOnSuccessListener { snap ->
@@ -73,6 +120,12 @@ class ReservationRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    /**
+     * Loads a campsite's reservations, earliest check-in first.
+     *
+     * @param campsiteId ID of the campsite.
+     * @param onResult Receives the bookings or a load failure.
+     */
     fun getByCampsite(campsiteId: String, onResult: (Result<List<Reservation>>) -> Unit){
         reservations.whereEqualTo("campsiteId", campsiteId).get()
             .addOnSuccessListener { snap ->
@@ -82,6 +135,12 @@ class ReservationRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    /**
+     * Loads an owner's reservations, latest check-in first.
+     *
+     * @param ownerId Device ID of the owner.
+     * @param onResult Receives the bookings or a load failure.
+     */
     fun getByOwner(ownerId: String, onResult: (Result<List<Reservation>>) -> Unit){
         reservations.whereEqualTo("ownerId", ownerId).get()
             .addOnSuccessListener { snap ->
@@ -91,6 +150,12 @@ class ReservationRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    /**
+     * Marks a confirmed reservation cancelled and releases its night locks in one transaction.
+     *
+     * @param reservationId ID of the booking to cancel.
+     * @param onResult Receives the transaction result.
+     */
     fun cancel(reservationId: String, onResult: (Result<Unit>) -> Unit){
         val ref = reservations.document(reservationId)
         db.runTransaction { tx ->
@@ -103,6 +168,12 @@ class ReservationRepository(
          .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    /**
+     * Deletes a reservation and, if it is active, its night locks in one transaction.
+     *
+     * @param reservationId ID of the booking to delete.
+     * @param onResult Receives the transaction result.
+     */
     fun delete(reservationId: String, onResult: (Result<Unit>) -> Unit){
         val ref = reservations.document(reservationId)
         db.runTransaction { tx ->
@@ -118,6 +189,12 @@ class ReservationRepository(
          .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
+    /**
+     * Batches deletion of the queried reservations and night locks for a campsite.
+     *
+     * @param campsiteId ID of the campsite whose booking records should be removed.
+     * @param onResult Receives a query failure or the batch commit result.
+     */
     fun deleteByCampsite(campsiteId: String, onResult: (Result<Unit>) -> Unit = {}) {
         val nights = db.collection("campsites").document(campsiteId).collection("bookedNights")
         reservations.whereEqualTo("campsiteId", campsiteId).get()
@@ -139,6 +216,13 @@ class ReservationRepository(
     }
 
 
+    /**
+     * Observes an entrant's reservations, latest check-in first.
+     *
+     * @param deviceId Device ID of the entrant to observe.
+     * @param onChange Receives the bookings in each successful snapshot.
+     * @return Registration to remove when observation ends.
+     */
     fun listenToEntrantReservations(
         deviceId: String,
         onChange: (List<Reservation>) -> Unit
@@ -149,6 +233,13 @@ class ReservationRepository(
                 onChange(snap.toObjects(Reservation::class.java).sortedByDescending { it.startDate })
             }
 
+    /**
+     * Observes an owner's reservations, latest check-in first.
+     *
+     * @param ownerId Device ID of the owner to observe.
+     * @param onChange Receives the bookings in each successful snapshot.
+     * @return Registration to remove when observation ends.
+     */
     fun listenToOwnerReservations(
         ownerId: String,
         onChange: (List<Reservation>) -> Unit

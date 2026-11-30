@@ -1,3 +1,7 @@
+/*
+ * Displays Firestore messages and notifications for the entrant and lets them mark items as read.
+ * The screen can send a test notification and has no message compose action.
+ */
 package com.example.campreservation
 
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +30,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Loads messages and notifications for one device and updates read state when an item is opened.
+ *
+ * @constructor Creates the inbox with message and notification stores.
+ * @param userId Device ID of the recipient.
+ * @param notifications Store used to load and update notifications.
+ * @param messages Store used to load and update messages.
+ * @param service Service used to send test notifications.
+ */
 class InboxView(
     private val userId: String,
     private val notifications: NotificationStore,
@@ -33,8 +46,10 @@ class InboxView(
     private val service: NotificationService
 ) : Screen() {
 
+    /** Entrant role used for this screen. */
     override val role = UserRole.ENTRANT
 
+    /** Callback invoked when the user leaves the inbox using Back. */
     var onBack: () -> Unit = {}
 
     private var items by mutableStateOf<List<Notification>>(emptyList())
@@ -42,6 +57,7 @@ class InboxView(
     private var loading by mutableStateOf(true)
     private var status by mutableStateOf<String?>(null)
 
+    /** Reloads messages and notifications for the recipient. */
     override fun refresh() {
         load()
     }
@@ -90,6 +106,7 @@ class InboxView(
     private fun format(time: Long) =
         SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(time))
 
+    /** Renders inbox items, status, and the test notification control. */
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }

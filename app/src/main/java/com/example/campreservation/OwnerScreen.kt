@@ -1,3 +1,7 @@
+/*
+ * Renders the owner profile and campsite forms reachable from the app root.
+ * This screen has no controls for publishing or drawing lotteries.
+ */
 package com.example.campreservation
 
 import android.content.Context
@@ -37,16 +41,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 /**
- * Everything a campsite owner sees:
- *  PROFILE  - sign-up / edit profile / delete profile (same profile data as entrants, role = OWNER)
- *  HOME     - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01).
- *             Tapping a campsite opens it for editing.
- *  REGISTER - the campsite form. It registers a new campsite (US 02.01.01, 02.01.02) or,
- *             when [editing] is set, changes an existing one (US 02.01.03).
- * The owner is "logged in" by device id, the same way entrants are.
+ * Manages owner profile setup, campsite listing forms, photos, and average ratings.
+ *
+ * @constructor Creates the owner screen for a device with its data sources.
+ * @param ownerId Android device ID of the owner.
+ * @param profiles Repository used to load and save the owner profile.
+ * @param campsites Repository used to manage the owner's listings.
+ * @param images Repository used to store campsite photos.
+ * @param ratingSystem Service used to load campsite ratings.
  */
-
-//git push
 class OwnerScreen(
     private val ownerId: String,
     private val profiles: ProfileRepository,
@@ -55,8 +58,10 @@ class OwnerScreen(
     private val ratingSystem: RatingSystem = RatingSystem()
 ) : Screen() {
 
+    /** Main pages for the owner profile and listing form. */
     private enum class Page { PROFILE, HOME, REGISTER }
 
+    /** Owner role used for this screen. */
     override val role = UserRole.OWNER
 
     private var page by mutableStateOf(Page.PROFILE)
@@ -91,6 +96,7 @@ class OwnerScreen(
 
     private var averages by mutableStateOf<Map<String, Double>>(emptyMap())   // campsiteId -> average
 
+    /** Reloads the owner profile and its associated screen state. */
     override fun refresh() {
         load()
     }
@@ -281,6 +287,7 @@ class OwnerScreen(
 
     // ---------- UI ----------
 
+    /** Renders owner profile setup, the listing overview, or the campsite form. */
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }

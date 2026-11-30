@@ -1,3 +1,6 @@
+/*
+ * Encodes small photo data URIs for Firestore and renders photos in Compose.
+ */
 package com.example.campreservation
 
 import android.content.Context
@@ -18,14 +21,7 @@ import coil.compose.AsyncImage
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
-/**
- * Turns a picture into a small piece of text that fits inside a Firestore document, and back.
- * (Firebase Storage needs a paid plan, so pictures are stored in Firestore instead.)
- *
- * The text is a "data URI": data:image/jpeg;base64,.... It is stored in AppImage.url, and copied into
- * Campsite.imageUrl and Profile.profileImageUrl, so PictureView below can show it.
- * A Firestore document can hold about 1 MB, so pictures are shrunk to a few tens of KB.
- */
+/** Resizes and compresses photos into JPEG data URIs and caches decoded bitmaps for display. */
 object ImageCodec {
     private const val PREFIX = "data:image/jpeg;base64,"
 
@@ -34,12 +30,22 @@ object ImageCodec {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
     }
 
+    /**
+     * Checks whether the string begins with the image data URI prefix.
+     *
+     * @param value Image reference to inspect.
+     * @return True when the reference starts with the image data URI prefix.
+     */
     fun isDataUri(value: String?) = value != null && value.startsWith("data:image")
 
     /**
-     * Reads the picture at [uri], shrinks it so its longest side is at most [maxSide] pixels, fixes its
-     * rotation, and compresses it to a JPEG of at most [maxBytes]. Throws a readable message if it can't.
-     * Call from a background thread.
+     * Reads, rotates, resizes, and compresses a photo on the calling thread. Call from a background thread.
+     *
+     * @param context Android context used to open the image.
+     * @param uri URI of the selected photo.
+     * @param maxSide Maximum length in pixels of the longest side.
+     * @param maxBytes Maximum size of the JPEG before Base64 encoding.
+     * @return A JPEG data URI.
      */
     fun encode(context: Context, uri: Uri, maxSide: Int, maxBytes: Int): String {
         val resolver = context.contentResolver
@@ -78,7 +84,12 @@ object ImageCodec {
         return PREFIX + Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
-    /** The picture inside a data URI, or null if [value] is not one (for example a normal web link). */
+    /**
+     * Decodes an embedded image and caches it for subsequent display.
+     *
+     * @param value Image reference to decode.
+     * @return A bitmap, or null if the reference is absent, unsupported, or unreadable.
+     */
     fun decode(value: String?): Bitmap? {
         if (value == null || !isDataUri(value)) return null
         cache.get(value)?.let { return it }
@@ -98,8 +109,11 @@ object ImageCodec {
 }
 
 /**
- * Shows a picture from a stored data URI, a web link, or a phone file (content://), whichever [url] is.
- * Use this anywhere a campsite or profile picture is displayed.
+ * Displays a decorative photo from an embedded image, web link, or local URI.
+ *
+ * @param url Image source to display.
+ * @param modifier Layout and appearance modifiers for the image.
+ * @param contentScale Scaling strategy within the image bounds.
  */
 @Composable
 fun PictureView(

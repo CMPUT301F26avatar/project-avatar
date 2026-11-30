@@ -1,7 +1,18 @@
+/*
+ * Implements entrant actions for campsite search, profiles, lotteries, ratings, and bookings.
+ * The current entrant screen has no reservation or rating controls and leaves waitlist actions unwired.
+ */
 package com.example.campreservation
 
 import java.util.Calendar
 
+/**
+ * Applies entrant-specific checks and delegates storage operations to repositories. Equality is based on the entrant ID.
+ *
+ * @constructor Creates an entrant and fills in a blank profile device ID from the entrant ID.
+ * @param entrantId Device ID used for entrant actions.
+ * @param profile Current profile for this entrant.
+ */
 class Entrant (
     var entrantId: String = "",
     var profile: Profile = Profile()
@@ -12,6 +23,7 @@ class Entrant (
         if (profile.deviceId.isBlank()) profile.deviceId = entrantId
     }
 
+    /** Implements [EntrantInterface.searchCampsites] through the campsite repository. */
     override fun searchCampsites(
                                 query: String,
                                 repository: CampsiteRepository,
@@ -20,34 +32,42 @@ class Entrant (
                                 = repository.search(query, guests, onResult)
     
 
+    /** Implements [EntrantInterface.joinWaitlist] using this entrant's ID and profile name. */
     override suspend fun joinWaitlist(campsiteId: String, lotteryId: String, lotteries: LotteryRepository) = 
         lotteries.waitlist(campsiteId, lotteryId).addEntrant(entrantId, profile.name)
 
+    /** Implements [EntrantInterface.leaveWaitlist] using this entrant's ID. */
     override suspend fun leaveWaitlist(campsiteId: String, lotteryId: String, lotteries: LotteryRepository) = 
         lotteries.waitlist(campsiteId, lotteryId).removeEntrant(entrantId)
 
+    /** Implements [EntrantInterface.listenToOutcome] for this entrant's lottery entry. */
     override fun listenToOutcome(
         campsiteId: String, lotteryId: String, lotteries: LotteryRepository,
         onChange: (Result<LotteryOutcome?>) -> Unit) = 
         lotteries.listenToOutcome(campsiteId, lotteryId, entrantId, onChange)
 
+    /** Implements [EntrantInterface.rateCampsite] using this entrant's ID. */
     override fun rateCampsite(campsiteId: String, stars: Int, comment: String,
         ratings: RatingSystem, onResult: (Result<Rating>) ->Unit) = 
         ratings.submit(entrantId, campsiteId, stars, comment, onResult)
 
+    /** Implements [EntrantInterface.scanQRCode] using the campsite QR payload parser. */
     override fun scanQRCode(text: String): String? = QRCode.parse(text)
 
+    /** Implements [EntrantInterface.saveProfile] using the current profile. */
     override fun saveProfile(repository: ProfileRepository, onResult: (Result<Unit>) -> Unit){
         repository.updateProfile(profile, onResult)
     }
 
 
+    /** Implements [EntrantInterface.viewCampsite] through the campsite repository. */
     override fun viewCampsite(
         campsiteId: String,
         repository: CampsiteRepository,
         onResult: (Result<Campsite?>) -> Unit) =
         repository.getById(campsiteId, onResult)
 
+    /** Implements [EntrantInterface.uploadProfileImage] by updating the in-memory profile and saving the URL. */
     override fun uploadProfileImage(image: AppImage, repository: ProfileRepository, onResult: (Result<Unit>) -> Unit) {
         profile.setImage(image)
         repository.setProfileImageUrl(entrantId, image.url, onResult)
@@ -61,6 +81,7 @@ class Entrant (
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
+    /** Implements [EntrantInterface.makeReservation]. Rejects past check-in dates and parties above capacity before asking the repository to book the nights. */
     override fun makeReservation(
         campsite: Campsite,
         startDate: Long,
@@ -77,6 +98,7 @@ class Entrant (
         repository.saveIfAvailable(reservation, onResult)
     }
 
+    /** Implements [EntrantInterface.cancelReservation] after checking that the booking belongs to this entrant. */
     override fun cancelReservation(
         reservation: Reservation,
         repository: ReservationRepository,
@@ -88,13 +110,25 @@ class Entrant (
         repository.cancel(reservation.reservationId, onResult)
     }
 
+    /** Implements [EntrantInterface.getMyReservations] using this entrant's ID. */
     override fun getMyReservations(
         repository: ReservationRepository,
         onResult: (Result<List<Reservation>>) -> Unit) =
         repository.getByEntrant(entrantId, onResult)
 
+    /**
+     * Compares entrants by ID.
+     *
+     * @param other Object to compare with this entrant.
+     * @return True when the other object is an entrant with the same ID.
+     */
     override fun equals(other: Any?): Boolean =
         other is Entrant && other.entrantId == entrantId
 
+    /**
+     * Computes the hash code from this entrant's ID.
+     *
+     * @return Hash code of the current entrant ID.
+     */
     override fun hashCode(): Int = entrantId.hashCode()
 }

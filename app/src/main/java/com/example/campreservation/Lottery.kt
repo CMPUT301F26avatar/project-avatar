@@ -35,6 +35,7 @@ data class Lottery(
      */
     fun acceptsEntries(now: Long) = !drawn && now < registrationClosesAt
 
+    /** Factory for validating new lottery listings. */
     companion object {
         /**
          * Validates a new lottery and sets its entry cutoff to midnight at the start of the first booking date.

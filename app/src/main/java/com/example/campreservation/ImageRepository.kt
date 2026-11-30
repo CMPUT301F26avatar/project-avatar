@@ -1,3 +1,6 @@
+/*
+ * Stores, retrieves, and removes campsite and profile photos in Firestore.
+ */
 package com.example.campreservation
 
 import android.content.Context
@@ -7,19 +10,10 @@ import android.os.Looper
 import com.google.firebase.firestore.FirebaseFirestore
 
 /**
- * Uploads, browses and deletes images (CRC card: Image; US 03.03.01, 03.06.01, and the image uploads
- * for campsite owners and entrants).
+ * Stores one compressed photo per campsite or profile. The Firestore document ID is derived from the image type and the associated record ID.
  *
- * Firebase Storage needs a paid plan, so the picture itself is stored inside Firestore:
- *   images (collection)
- *     {TYPE}_{ownerRefId} (document, e.g. PROFILE_abc123) -> an AppImage whose `url` holds the picture
- *                                                            as a small Base64 JPEG (see ImageCodec)
- *
- * A campsite or profile has at most one picture, so the record id is built from what it belongs to:
- * uploading again replaces the old picture instead of leaving an orphan behind.
- *
- * It implements [ImageSource], which is what Admin uses to browse and remove images.
- * All calls are asynchronous: onResult runs on the main thread when the work is finished.
+ * @constructor Creates a repository for campsite and profile images.
+ * @param db Firestore instance used for image records.
  */
 class ImageRepository(
     db: FirebaseFirestore = FirebaseFirestore.getInstance()
@@ -33,15 +27,14 @@ class ImageRepository(
     // ---- upload -----------------------------------------------------------------------------------------
 
     /**
-     * Shrinks the picture at [uri], saves it, and gives back the finished [AppImage].
-     * This does NOT change the campsite or profile: the caller then stores `image.url` in
-     * Campsite.imageUrl (CampsiteRepository.setImageUrl) or Profile.profileImageUrl (profile.setImage(image)).
+     * Encodes and stores a photo. The caller saves the returned image source on the campsite or profile.
      *
-     * Profile pictures are kept very small (they travel with every profile read); campsite pictures are
-     * a bit larger.
-     *
-     * @param ownerRefId the campsiteId (CAMPSITE) or the device id (PROFILE) the picture belongs to
-     * @param uploaderId the device id of whoever is uploading
+     * @param context Android context used to open the photo.
+     * @param uri URI of the selected image.
+     * @param type Whether this is a campsite or profile image.
+     * @param ownerRefId ID of the campsite or profile that owns the photo.
+     * @param uploaderId Device ID of the uploader.
+     * @param onResult Receives the stored image or an encoding or write failure.
      */
     fun upload(
         context: Context,
@@ -88,7 +81,11 @@ class ImageRepository(
 
     // ---- browse (Admin, US 03.06.01) --------------------------------------------------------------------
 
-    /** Every uploaded image, newest first. */
+    /**
+     * Loads stored image records, newest first.
+     *
+     * @param onResult Receives the images or a load failure.
+     */
     override fun getAll(onResult: (Result<List<AppImage>>) -> Unit) {
         images.get()
             .addOnSuccessListener { snap ->
@@ -98,7 +95,13 @@ class ImageRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
-    /** The picture belonging to one campsite or profile, or null inside Result if it has none. */
+    /**
+     * Looks up the image belonging to a listing or profile.
+     *
+     * @param type Kind of record the image belongs to.
+     * @param ownerRefId ID of the campsite or profile.
+     * @param onResult Receives the image, null when missing, or a failure.
+     */
     fun getFor(type: ImageType, ownerRefId: String, onResult: (Result<AppImage?>) -> Unit) {
         images.document(idFor(type, ownerRefId)).get()
             .addOnSuccessListener { doc -> onResult(Result.success(doc.toObject(AppImage::class.java))) }
@@ -108,8 +111,10 @@ class ImageRepository(
     // ---- delete (Admin, US 03.03.01; also entrants and owners removing their own picture) ---------------
 
     /**
-     * Deletes the picture record. Clearing the link on the campsite or profile is the caller's job
-     * (Admin.removeImage does it).
+     * Deletes an image record. The caller is responsible for clearing any reference to it.
+     *
+     * @param image Image whose record should be deleted.
+     * @param onResult Receives the deletion result.
      */
     override fun delete(image: AppImage, onResult: (Result<Unit>) -> Unit) {
         images.document(image.imageId).delete()
@@ -117,7 +122,13 @@ class ImageRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
-    /** Deletes the picture of a campsite or profile that is being removed, so no orphan stays in the admin list. */
+    /**
+     * Deletes the image associated with a campsite or profile when one exists.
+     *
+     * @param type Kind of record the image belongs to.
+     * @param ownerRefId ID of the campsite or profile.
+     * @param onResult Receives the lookup or deletion result. An absent image counts as success.
+     */
     fun deleteFor(type: ImageType, ownerRefId: String, onResult: (Result<Unit>) -> Unit = {}) {
         getFor(type, ownerRefId) { found ->
             found
