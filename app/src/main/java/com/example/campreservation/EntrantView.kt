@@ -44,14 +44,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** 
+All Entrant user stories (US 01.01.01 = 01.14.01)
+**/
 
 class EntrantView(
     private val entrant: Entrant,
@@ -62,20 +67,17 @@ class EntrantView(
     private val lotteryRepo: LotteryRepository = LotteryRepository(),
     private val ratingSystem: RatingSystem = RatingSystem(),
     notificationStore: NotificationStore = NotificationLog(),
-    messageStore: MessageStore = MessageLog()
+    private val messageStore: MessageStore = MessageLog()
 ) : Screen() {
 
-    private enum class Page { PROFILE, HOME, RESERVATIONS, INBOX }
+    private enum class Page { PROFILE, HOME, RESERVATIONS, INBOX, POLICY }
 
     override val role = UserRole.ENTRANT
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val notifier = NotificationService(notificationStore, profiles::findProfile)
-    private val inboxView = InboxView(
-        entrant.entrantId, notificationStore, messageStore, notifier,
-        findByEmail = profiles::findProfileByEmail
-    )
-    init { inboxView.onBack = { page = Page.HOME } }
+    private val inboxView = InboxView(entrant.entrantId, notificationStore, messageStore, notifier)
+
     private var page by mutableStateOf(Page.PROFILE)
     private var profileExists by mutableStateOf(false)
     private var loading by mutableStateOf(true)
@@ -92,6 +94,11 @@ class EntrantView(
     private var query by mutableStateOf("")
     private var locationFilter by mutableStateOf("")
     private var guests by mutableStateOf("")
+    private var dateFrom by mutableStateOf("")
+    private var dateTo by mutableStateOf("")
+    private var datesApplied by mutableStateOf(false)
+    private var busyIds by mutableStateOf<Set<String>>(emptySet())
+    private var codeText by mutableStateOf("")
     private var allCampsites by mutableStateOf<List<Campsite>>(emptyList())
     private var loadingCampsites by mutableStateOf(false)
 
@@ -101,7 +108,7 @@ class EntrantView(
     private var onWaitlist by mutableStateOf(false)
     private var outcome by mutableStateOf<LotteryOutcome?>(null)
     private var ratings by mutableStateOf<List<Rating>>(emptyList())
-    private var codeText by mutableStateOf("")
+    private var campReservations by mutableStateOf<List<Reservation>>(emptyList())
     private var outcomeListener: ListenerRegistration? = null
 
 
@@ -111,6 +118,7 @@ class EntrantView(
     }
 
 
+    // -------- profile ------------
     private fun showProfile() {
         val p = entrant.profile
         name = p.name
@@ -159,22 +167,39 @@ class EntrantView(
         }
     }
 
-    /**
+
+    private fun removePhoto() {
+        images.deleteFor(ImageType.PROFILE, entrant.entrantId) { deleted ->
+            deleted
+                .onSuccess { 
+                    entrant.profile.removeImage()
+                    profiles.setProfileImageUrl(entrant.entrantId, null) { saved ->
+                        saved
+                            .onSuccess { photo = null; message = "Photo removed" }
+                            .onFailure { message = "Could not remove photo: ${it.message}" }
+                    }
+                }
+                .onFailure { message = "Could not remove photo: ${it.message}" }
+        }
+    }
+
+    
     private fun validate(): String? {
         if (name.isBlank()) return "Name can not be left empty"
         if (email.isBlank()) return "Email can not be left empty"
         if (!email.trim().matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))) return "Enter a valid email address"
         return null
     }
-    **/
+    
 
     private fun save() {
-        runCatching { entrant.profile.updateInfo(name.trim(), email.trim().lowercase(), phone.trim()) }
+        validate()?.let {message = it; return }
+        runCatching { entrant.profile.updateInfo(name.trim(), email.trim(), phone.trim()) }
             .onSuccess {
                 entrant.profile.notificationPreference(notificationsOn)
                 // an admin using the entrant screens keeps the ADMIN role
                 if (entrant.profile.role != UserRole.ADMIN.name) entrant.profile.role = UserRole.ENTRANT.name
-                profiles.updateProfile(entrant.profile) { result ->
+                entrant.saveProfile(profiles) { result ->
                     result
                         .onSuccess {
                             profileExists = true
@@ -222,16 +247,53 @@ class EntrantView(
         }
     }
 
+    private fun applyDates() {
+        val start = parseDay(dateFrom)
+        val end = parseDay(dateTo)
+        if (start == null || end == null || end <= start) {
+            message = " Enter dates as YYYY-MM-DD, with check - out after check-in"
+            return
+        }
+        reservationRepo.getAll { result ->
+            result
+                .onSuccess { all ->
+                    busyIds = all.filter {it.isActive() && it.overlaps(start, end)}.map {it.campsiteId}.toSet()
+                    datesApplied = true
+                    message = null
+                }
+                .onFailure { message = "Could not check dates: ${it.message}" }
+        }
+    }
+
+    private fun clearDates() {
+        dateFrom = ""
+        dateTo = ""
+        datesApplied = false
+        busyIds = emptySet()
+    }
+
     private fun openByCode() {
         val id = entrant.scanQRCode(codeText.trim())
         val camp = allCampsites.firstOrNull {it.campsiteId == id}
         if (camp == null) {
-            message = " No campsite matches that code"
+            message = "No campsite matches that code"
         } else {
             codeText = ""
             message = null
             openCampsite(camp)
         }
+    }
+
+    // ------- QR scanner --------
+
+    private fun scanQr(context: Context) {
+        GmsBarcodeScanning.getClient(context).startScan()
+            .addOnSuccessListener { barcode ->
+                    codeText = barcode.rawValue ?: ""
+                    openByCode()
+            }
+
+            .addOnFailureListener { message = "Scan failed: ${it.message}"}
     }
 
 
@@ -242,7 +304,10 @@ class EntrantView(
         selected = camp
         message = null
         ratingSystem.load(camp.campsiteId) { result ->
-        result.onSuccess { if(selected?.campsiteId == camp.campsiteId) ratings = it}
+            result.onSuccess { if(selected?.campsiteId == camp.campsiteId) ratings = it}
+        }
+        reservationRepo.getByCampsite(camp.campsiteId) { result ->
+            result.onSuccess { if(selected?.campsiteId == camp.campsiteId) campReservations = it}
         }
         scope.launch {
             try{
@@ -279,6 +344,7 @@ class EntrantView(
         onWaitlist = false
         outcome = null
         ratings = emptyList()
+        campReservations = emptyList()
     }
 
     private fun join(camp: Campsite, lottery:Lottery?)  {
@@ -309,6 +375,19 @@ class EntrantView(
         }
     }
 
+    // US 01.04.03: winner gives up their spot
+    private fun decline(camp: Campsite, lottery: Lottery?) {
+        if (lottery == null) return
+        scope.launch {
+            try{
+                entrant.declineWin(camp.campsiteId, lottery.lotteryId, lotteryRepo)
+                message = "You declined your spot"
+                notifier.send(entrant.entrantId, "Lottery win declined", "You declined your spot at ${camp.campName}.", "LOTTERY")
+            } catch (e:Exception) {
+                message = "Could not decline: ${e.message}"
+            }
+        }
+    }
 
     private fun rate(camp: Campsite, stars: Int, comment: String) {
         entrant.rateCampsite(camp.campsiteId, stars, comment, ratingSystem) { result ->
@@ -334,10 +413,31 @@ class EntrantView(
         SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false}.parse(text.trim())!!.time
     }.getOrNull()
 
+    private fun iso(date: Date): String =  SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date)
+
 
     private fun day(time: Long): String =
         SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(time))
 
+    private fun nextDay(time: Long): Long=
+        Calendar.getInstance().apply{ timeInMillis = time; add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+
+
+    private fun availableNights(window: Lottery): List<String> {
+        val start = parseDay(window.bookingStart) ?: return emptyList ()
+        val end = parseDay(window.bookingEnd) ?: return emptyList()
+        val taken = campReservations.filter {it.isActive() }.flatMap { it.nightKeys() }.toSet()
+        val keyFormat = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val free = mutableListOf<String>()
+        val d = Calendar. getInstance().apply { timeInMillis = start }
+        val last = Calendar. getInstance().apply { timeInMillis = end }
+        while (!d.after(last)) {
+            if (keyFormat.format(d.time) !in taken) free.add(iso(d.time))
+            d.add(Calendar.DAY_OF_MONTH, 1)
+
+        }
+        return free
+    }
 
     private fun book(camp: Campsite, from: String, to: String, guestText: String) {
         val start = parseDay(from)
@@ -346,12 +446,24 @@ class EntrantView(
         if (start == null || end == null) { message = " Enter dates as YYYY-MM-DD"; return}
         if (count == null) { message = "Enter proper guest number"; return}
 
+        val window = lotteries.lastOrNull()
+        if (window != null) {
+            if (outcome != LotteryOutcome.WON) {message = "Only lottery winners can reserve this campsite"; return }
+            val windowStart = parseDay(window.bookingStart)
+            val windowEnd = parseDay(window.bookingEnd)
+            if (windowStart != null && windowEnd != null && (start < windowStart || end > nextDay(windowEnd))) {
+                message = " Choose dates between ${window.bookingStart} and ${window.bookingEnd}"
+                return
+            }
+        }
+
         entrant.makeReservation(camp, start, end, count, reservationRepo) { result ->
             result
                 .onSuccess {
                     message = "Reservation confirmed for ${day(start)} to ${day(end)}"
                     notifier.send(entrant.entrantId, "Reservation confirmed", "${camp.campName}, ${day(start)} to ${day(end)}.", "RESERVATION")
                     notifier.send(camp.ownerId, "New reservation", " A guest booked ${camp.campName}, ${day(start)} to ${day(end)}.", "RESERVATION")
+                    reservationRepo.getByCampsite(camp.campsiteId) { r -> r.onSuccess{campReservations = it } }
                 }
                 .onFailure { message = it.message}
         }
@@ -370,22 +482,29 @@ class EntrantView(
             result
                 .onSuccess {
                     message = "Reservation cancelled"
+                    notifier.send(entrant.entrantId, "Cancellation confirmed", " You cancelled your reservation ${r.campName}, ${day(r.startDate)} to ${day(r.endDate)}.", "RESERVATION")
                     notifier.send(r.ownerId, "Reservation cancelled", " A guest cancelled ${day(r.startDate)} to ${day(r.endDate)}.", "RESERVATION")
-                    notifier.notifyCancellationConfirmed(
-                        entrant.entrantId,
-                        r.campName.ifBlank { r.campsiteId },
-                        "${day(r.startDate)} to ${day(r.endDate)}."
-                    )
                     loadReservations()
                 }
                 .onFailure { message = "Could not cancel: ${it.message}" }
         }
     }
 
+    // US 01.14.01 - Message owner about reservation
+    private fun sendMessage(r: Reservation, text: String, onSent: () -> Unit) {
+        if (text.isBlank()) { message = "Write a message first"; return }
+        messageStore.add(Message(senderId = entrant.entrantId, recipientId = r.ownerId, text = text.trim())){ result ->
+             result
+                .onSuccess { message = "Message sent to the owner"; onSent ()}
+                .onFailure { message = "Could not send the message: ${it.message}"}
+        }
+
+    }
+
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }
-        DisposableEffect(Unit) {onDispose { outcomeListener?.remove(); scope.cancel() }}
+        DisposableEffect(Unit) {onDispose { outcomeListener?.remove()} }
 
         BackHandler(enabled = selected != null || (profileExists && page != Page.HOME)){
             if (selected != null) closeCampsite()
@@ -409,6 +528,7 @@ class EntrantView(
             page == Page.HOME -> HomeList()
             page == Page.RESERVATIONS -> ReservationsPage()
             page == Page.INBOX -> InboxPage()
+            page == Page.POLICY -> PolicyPage()
             else->  Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -454,11 +574,24 @@ class EntrantView(
 
     @Composable
     private fun DetailExtras(camp: Campsite) {
+        val window = lotteries.lastOrNull ()
         message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
         when(outcome) {
-            LotteryOutcome.WON -> Text("You won the lottery for this campsite!", style = MaterialTheme.typography.titleMedium)
+            LotteryOutcome.WON -> {
+                Text("You won the lottery for this campsite!", style = MaterialTheme.typography.titleMedium)
+                if (window != null) {
+                    val free = availableNights(window)
+                    Text ("Available dates (${window.bookingStart}  to ${window.bookingEnd}):", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (free.isEmpty()) " No dates are left"
+                        else free.take(31). joinToString(", ") + (if (free.size > 31)" ..." else "")
+                    )
+                }
+                OutlinedButton(onClick = { decline(camp, window) }) { Text("Decline my spot") }
+            }
             LotteryOutcome.LOST -> Text("You were not selected in the lottery.", style = MaterialTheme.typography.titleMedium)
+            LotteryOutcome.DECLINED -> Text("You declined your spot in this lottery.", style = MaterialTheme.typography.titleMedium)
             null -> {}
         }
 
@@ -494,28 +627,32 @@ class EntrantView(
 
 
         //booking
-        Text("Book a stay", style = MaterialTheme.typography.titleMedium )
         var from by remember { mutableStateOf("") }
         var to by remember {mutableStateOf("")}
         var bookGuests by remember {mutableStateOf("1")}
 
-        OutlinedTextField(
-            value = from, onValueChange = { from = it },
-            label = { Text("Check-in (YYYY-MM-DD)") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = to, onValueChange = { to = it },
-            label = { Text("Check-out (YYYY-MM-DD)") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = bookGuests, onValueChange = { bookGuests = it },
-            label = { Text("Guests") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Button(onClick = {book(camp, from, to, bookGuests) }, modifier = Modifier.fillMaxWidth()) {Text("Reserve")}
+        Text("Book a stay", style = MaterialTheme.typography.titleMedium )
+        if (window != null && outcome != LotteryOutcome.WON){
+            Text(" Only lottery winners can reserve dates for campsite.")
+        } else{
+            OutlinedTextField(
+                value = from, onValueChange = { from = it },
+                label = { Text("Check-in (YYYY-MM-DD)") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = to, onValueChange = { to = it },
+                label = { Text("Check-out (YYYY-MM-DD)") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = bookGuests, onValueChange = { bookGuests = it },
+                label = { Text("Guests") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(onClick = {book(camp, from, to, bookGuests) }, modifier = Modifier.fillMaxWidth()) {Text("Reserve")}
+        }
     }
 
 
@@ -538,8 +675,13 @@ class EntrantView(
                     onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     modifier = Modifier.padding(start = 12.dp)
                 ) { Text(if (photo == null) "Add photo" else "Change photo") }
+                if (photo != null) {
+                    TextButton(onClick = {removePhoto() }) { Text("Remove")}
+                }
             }
         }
+
+
         OutlinedTextField(
             value = name, onValueChange = { name = it },
             label = { Text("Name") }, singleLine = true,
@@ -581,8 +723,11 @@ class EntrantView(
     /** The home page: welcome, search bar, filters, then the campsites. A LazyColumn scrolls the whole page. */
     @Composable
     private fun HomeList() {
-        // Campsite.matches() applies the three filters: search words, location and guest count
-        val shown = allCampsites.filter { it.matches(query, guests.toIntOrNull(), locationFilter) }
+        val context = LocalContext.current
+        // Campsite.matches() applies the three filters: search words, location, guest count and date
+        val shown = allCampsites
+        .filter { it.matches(query, guests.toIntOrNull(), locationFilter) }
+        .filter { !datesApplied || it.campsiteId !in busyIds }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().imePadding(),
@@ -596,19 +741,24 @@ class EntrantView(
                         OutlinedButton(
                             onClick = { message = null; showProfile(); page = Page.PROFILE },
                             modifier = Modifier.weight(1f)
-                        ) { Text("My profile") }
+                        ) { Text("My Profile") }
 
 
                          OutlinedButton(
                             onClick = { message = null; loadReservations(); page = Page.RESERVATIONS },
                             modifier = Modifier.weight(1f)
                         ) { Text("Bookings") }
-
-
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                          OutlinedButton(
                             onClick = { message = null; page = Page.INBOX },
                             modifier = Modifier.weight(1f)
                         ) { Text("Inbox") }
+
+                        OutlinedButton(
+                            onClick = { message = null; page = Page.POLICY},
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Policy") }
                     }
 
 
@@ -638,6 +788,28 @@ class EntrantView(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = dateFrom, onValueChange = { dateFrom = it },
+                            label = { Text("From (YYYY-MM-DD)") }, singleLine = true,
+                            modifier = Modifier.weight(1f)
+                      )
+                        OutlinedTextField(
+                            value = dateTo, onValueChange = { dateTo = it },
+                            label = { Text("To (YYYY-MM-DD)") }, singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton( onClick = { applyDates() }) { Text("Filter by dates") }
+                        if (datesApplied) TextButton(onClick = { clearDates() }) {Text("Clear dates") }
+                    }
+
+                    OutlinedButton( onClick = { scanQr(context) }, modifier = Modifier.fillMaxWidth()){
+                        Text("Scan campsite QR code") 
+                    }
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = codeText, onValueChange = { codeText = it },
@@ -646,6 +818,7 @@ class EntrantView(
                         )
                         TextButton(onClick = { openByCode() }) { Text("Open") }
                     }
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${shown.size} campsite(s) found", modifier = Modifier.weight(1f))
                         TextButton(onClick = { loadCampsites() }) { Text("Refresh") }
@@ -678,7 +851,7 @@ class EntrantView(
 
 
         Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize().imePadding().padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             OutlinedButton(onClick = { message = null; page = Page.HOME }) {Text("Back") }
@@ -686,28 +859,36 @@ class EntrantView(
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary)}
 
 
-            Text("Upcoming", style = MaterialTheme.typography.titleLarge)
-            if(upcoming.isEmpty()) Text("No upcoming reservations")
-            upcoming.forEach { r -> ReservationCard(r, showCancel = r.canCancel()) }
+            Text("Active", style = MaterialTheme.typography.titleLarge)
+            if(upcoming.isEmpty()) Text("No active reservations")
+            upcoming.forEach { r -> ReservationCard(r, showCancel = r.canCancel(), canMessage = true) }
 
 
             Text("Past and cancelled", style = MaterialTheme.typography.titleLarge)
             if(past.isEmpty()) Text("Nothing here")
-            past.forEach { r -> ReservationCard(r, showCancel = false) }
+            past.forEach { r -> ReservationCard(r, showCancel = false, canMessage = false) }
         }
     }
 
 
     @Composable
-    private fun ReservationCard(r: Reservation, showCancel: Boolean) {
+    private fun ReservationCard(r: Reservation, showCancel: Boolean, canMessage: Boolean) {
+        var text by remember { mutableStateOf("") }
         Card(
-            modifier = Modifier.fillMaxWidth()
-        ) {
+            modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(r.campName.ifBlank{r.campsiteId }, style = MaterialTheme.typography.titleMedium)
-                    Text("${day(r.startDate)} to ${day(r.endDate)} - ${r.guests} guest(s)")
-                    Text("Total: $${"%.2f". format(r.totalPrice)} - ${r.status}",style = MaterialTheme.typography.bodySmall)
-                    if (showCancel) OutlinedButton(onClick = {cancel(r) }) {Text("Cancel reservation")}
+                Text(r.campName.ifBlank{r.campsiteId }, style = MaterialTheme.typography.titleMedium)
+                Text("${day(r.startDate)} to ${day(r.endDate)} - ${r.guests} guest(s)")
+                Text("Total: $${"%.2f". format(r.totalPrice)} - ${r.status}",style = MaterialTheme.typography.bodySmall)
+                if (showCancel) OutlinedButton(onClick = {cancel(r) }) {Text("Cancel reservation")}
+                if (canMessage) {
+                    OutlinedTextField(
+                        value = text, onValueChange = { text = it },
+                        label = { Text("Message the owner") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(onClick = { sendMessage(r, text) { text = "" } }) {Text("Send message") }
+                }
             }
         }
     }
@@ -722,6 +903,23 @@ class EntrantView(
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp)
             ){ Text("Back") }
             Box(modifier = Modifier.weight(1f)){ inboxView.Content() }
+        }
+    }
+
+    @Composable
+    private fun PolicyPage() {
+        Column(
+            modifier = Modifier.fillMaxSize(). padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ){
+            OutlinedButton(onClick = { page = Page.HOME }) { Text("Back") }
+            Text("App policy and guidelines", style = MaterialTheme.typography.headlineMedium)
+            Text("All guests are identified by their respective devices.")
+            Text("Some campsites use a lottery. Join the waitlist before registration closes. Winners can reserve dates inside the lottery's booking window, or decline their spot so that others are not blocked.")
+            Text("You can cancel a reservation until its check-in date.")
+            Text("Keep ratings and reviews honest and respectful. Offensive content may be removed by an administrator.")
+            Text("Guests who have reserved a campsite can message the respective campsite owners")
+            Text("Administrators may remove profiles, photos or listings that break app guidelines.")
         }
     }
 
