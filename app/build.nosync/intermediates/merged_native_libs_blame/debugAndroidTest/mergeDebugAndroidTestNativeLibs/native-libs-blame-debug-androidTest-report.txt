@@ -1,0 +1,4 @@
+lib/arm64-v8a/libmockkjvmtiagent.so->io.mockk:mockk-agent-android:1.13.8
+lib/armeabi-v7a/libmockkjvmtiagent.so->io.mockk:mockk-agent-android:1.13.8
+lib/x86/libmockkjvmtiagent.so->io.mockk:mockk-agent-android:1.13.8
+lib/x86_64/libmockkjvmtiagent.so->io.mockk:mockk-agent-android:1.13.8

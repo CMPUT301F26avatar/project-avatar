@@ -1,3 +1,7 @@
+/*
+ * Defines campsite bookings and the date keys used to lock individual nights in Firestore.
+ * The entrant UI has no screen for making or managing reservations yet.
+ */
 package com.example.campreservation
 
 import com.google.firebase.firestore.Exclude
@@ -7,6 +11,22 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToLong
 
+/**
+ * Records a campsite stay, its price, and its booking status. Check-in is inclusive and check-out is exclusive.
+ *
+ * @constructor Creates a reservation record with confirmed status by default.
+ * @param reservationId Unique booking ID, generated when omitted.
+ * @param campsiteId ID of the campsite being booked.
+ * @param campName Campsite display name captured at booking time.
+ * @param ownerId Device ID of the campsite owner.
+ * @param deviceId Device ID of the entrant who made the booking.
+ * @param startDate Check-in time in epoch milliseconds.
+ * @param endDate Check-out time in epoch milliseconds.
+ * @param guests Number of guests on the booking.
+ * @param totalPrice Price of the stay.
+ * @param status Stored booking status.
+ * @param createdAt Creation time in epoch milliseconds.
+ */
 data class Reservation(
     val reservationId: String = UUID.randomUUID().toString(),
     val campsiteId: String = "",
@@ -21,6 +41,11 @@ data class Reservation(
     val createdAt: Long = System.currentTimeMillis()
 ){
 
+    /**
+     * Checks the campsite and entrant identifiers, date range, and guest count.
+     *
+     * @return The first validation error, or null if those fields pass.
+     */
     fun validationError(): String? = when{
         campsiteId.isBlank() -> "Campsite is required"
         deviceId.isBlank() -> "Entrant is required"
@@ -30,16 +55,57 @@ data class Reservation(
         else -> null
     }
 
+    /**
+     * Checks the stored booking status.
+     *
+     * @return True when the reservation is confirmed.
+     */
     @Exclude fun isActive() = status == STATUS_CONFIRMED
+
+    /**
+     * Checks whether the reservation was cancelled.
+     *
+     * @return True when the stored status is cancelled.
+     */
     @Exclude fun isCancelled() = status == STATUS_CANCELLED
+
+    /**
+     * Checks whether the supplied device ID belongs to the entrant who made the booking.
+     *
+     * @param userId Device ID to compare with the booking's entrant ID.
+     * @return True when the IDs match.
+     */
     fun isOwnedBy(userId: String) = deviceId == userId
 
+    /**
+     * Tests whether a time range intersects the reservation. Ranges that touch only at an endpoint are disjoint.
+     *
+     * @param start Inclusive start of the range in epoch milliseconds.
+     * @param end Exclusive end of the range in epoch milliseconds.
+     * @return True when each range starts before the other ends.
+     */
     fun overlaps(start: Long, end: Long): Boolean = startDate< end && start< endDate
 
+    /**
+     * Counts the nights used to price this booking.
+     *
+     * @return The duration rounded to the nearest 24-hour day, with a minimum of zero.
+     */
     fun nights(): Long = nightsBetween(startDate, endDate)
 
+    /**
+     * Checks whether the reservation is confirmed and check-in is still in the future.
+     *
+     * @param now Time to check, in epoch milliseconds.
+     * @return True when the reservation meets both conditions.
+     */
     fun canCancel(now: Long = System.currentTimeMillis()): Boolean = isActive() && startDate > now
 
+    /**
+     * Generates Firestore document keys for the nights occupied by this stay in the device's time zone.
+     *
+     * @return YYYYMMDD keys from check-in up to, but excluding, check-out.
+     */
     fun nightKeys(): List<String> {
         val format = SimpleDateFormat("yyyyMMdd", Locale.US)
         val day = Calendar.getInstance().apply { timeInMillis = startDate }
@@ -52,14 +118,34 @@ data class Reservation(
     }
 
     companion object {
+        /** Stored status for a confirmed booking. */
         const val STATUS_CONFIRMED = "CONFIRMED"
+
+        /** Stored status for a cancelled booking. */
         const val STATUS_CANCELLED = "CANCELLED"
 
         private const val DAY_MS = 86_400_000.0
 
+        /**
+         * Converts a booking duration to a whole number of nights.
+         *
+         * @param start Check-in time in epoch milliseconds.
+         * @param end Check-out time in epoch milliseconds.
+         * @return The duration rounded to the nearest 24-hour day, with a minimum of zero.
+         */
         fun nightsBetween(start: Long, end: Long): Long = 
             maxOf(((end - start) / DAY_MS).roundToLong(), 0L)
 
+        /**
+         * Copies campsite details into a new reservation and calculates the total at the nightly rate.
+         *
+         * @param campsite Listing that supplies the campsite details and nightly price.
+         * @param deviceId Device ID of the entrant making the booking.
+         * @param startDate Check-in time in epoch milliseconds.
+         * @param endDate Check-out time in epoch milliseconds.
+         * @param guests Number of guests.
+         * @return The new reservation record before validation or persistence.
+         */
         fun forCampsite(
             campsite: Campsite,
             deviceId: String,

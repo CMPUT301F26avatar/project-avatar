@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.campreservation.CampsiteTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-11-18T00:58:14.133Z" hostname="Oluwafikayos-MacBook-Pro.local" time="0.013">
+  <properties/>
+  <testcase name="matches_tag" classname="com.example.campreservation.CampsiteTest" time="0.009"/>
+  <testcase name="validationError_negativePrice" classname="com.example.campreservation.CampsiteTest" time="0.001"/>
+  <testcase name="matches_exactGuests" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <testcase name="matches_emptyQuery" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <testcase name="matches_name_caseInsensitive" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <testcase name="matches_location" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <testcase name="validationError_zeroOccupancy" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <testcase name="validationError_blankName" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <testcase name="validationError_blankLocation" classname="com.example.campreservation.CampsiteTest" time="0.001"/>
+  <testcase name="matches_tooManyGuests" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <testcase name="matches_noMatch" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <testcase name="validationError_validCampsite" classname="com.example.campreservation.CampsiteTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

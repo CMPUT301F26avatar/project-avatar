@@ -1,0 +1,5 @@
+com.example.campreservation.test.app-updated_navigation_xml-0 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/generated/updated_navigation_xml/debugAndroidTest
+com.example.campreservation.test.app-packageDebugAndroidTestResources-1 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/intermediates/incremental/debugAndroidTest/packageDebugAndroidTestResources/merged.dir
+com.example.campreservation.test.app-packageDebugAndroidTestResources-2 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/intermediates/incremental/debugAndroidTest/packageDebugAndroidTestResources/stripped.dir
+com.example.campreservation.test.app-debugAndroidTest-3 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/intermediates/merged_res/debugAndroidTest/mergeDebugAndroidTestResources
+gradleHome-0 /Users/oluwafikayoebyn-ahisu/.gradle

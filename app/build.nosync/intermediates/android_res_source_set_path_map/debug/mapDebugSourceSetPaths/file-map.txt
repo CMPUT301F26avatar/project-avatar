@@ -1,0 +1,9 @@
+com.example.campreservation.app-pngs-0 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/generated/res/pngs/debug
+com.example.campreservation.app-res-1 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/generated/res/processDebugGoogleServices
+com.example.campreservation.app-updated_navigation_xml-2 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/generated/updated_navigation_xml/debug
+com.example.campreservation.app-packageDebugResources-3 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/intermediates/incremental/debug/packageDebugResources/merged.dir
+com.example.campreservation.app-packageDebugResources-4 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/intermediates/incremental/debug/packageDebugResources/stripped.dir
+com.example.campreservation.app-debug-5 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/build.nosync/intermediates/merged_res/debug/mergeDebugResources
+com.example.campreservation.app-debug-6 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/debug/res
+com.example.campreservation.app-main-7 /Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/res
+gradleHome-0 /Users/oluwafikayoebyn-ahisu/.gradle

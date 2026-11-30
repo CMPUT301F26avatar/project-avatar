@@ -1,0 +1,259 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.example.campreservation"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+7-->INJECTED
+8        android:minSdkVersion="24"
+8-->INJECTED
+9        android:targetSdkVersion="37" />
+9-->INJECTED
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:5:5-67
+11-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:5:22-64
+12
+13    <!-- Although the *SdkVersion is captured in gradle build files, this is required for non gradle builds -->
+14    <!-- <uses-sdk android:minSdkVersion="23" /> -->
+15    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+15-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:10:5-79
+15-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:10:22-76
+16
+17    <permission
+17-->[androidx.core:core:1.19.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f32783ffe3173ca144225464886f2019/transformed/core-1.19.1/AndroidManifest.xml:22:5-24:47
+18        android:name="com.example.campreservation.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+18-->[androidx.core:core:1.19.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f32783ffe3173ca144225464886f2019/transformed/core-1.19.1/AndroidManifest.xml:23:9-81
+19        android:protectionLevel="signature" />
+19-->[androidx.core:core:1.19.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f32783ffe3173ca144225464886f2019/transformed/core-1.19.1/AndroidManifest.xml:24:9-44
+20
+21    <uses-permission android:name="com.example.campreservation.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+21-->[androidx.core:core:1.19.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f32783ffe3173ca144225464886f2019/transformed/core-1.19.1/AndroidManifest.xml:26:5-97
+21-->[androidx.core:core:1.19.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f32783ffe3173ca144225464886f2019/transformed/core-1.19.1/AndroidManifest.xml:26:22-94
+22
+23    <application
+23-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:7:5-28:19
+24        android:allowBackup="true"
+24-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:8:9-35
+25        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+25-->[androidx.core:core:1.19.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f32783ffe3173ca144225464886f2019/transformed/core-1.19.1/AndroidManifest.xml:28:18-86
+26        android:dataExtractionRules="@xml/data_extraction_rules"
+26-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:9:9-65
+27        android:debuggable="true"
+28        android:extractNativeLibs="false"
+28-->INJECTED
+29        android:fullBackupContent="@xml/backup_rules"
+29-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:10:9-54
+30        android:icon="@mipmap/ic_launcher"
+30-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:11:9-43
+31        android:label="@string/app_name"
+31-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:12:9-41
+32        android:roundIcon="@mipmap/ic_launcher_round"
+32-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:13:9-54
+33        android:supportsRtl="true"
+33-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:14:9-35
+34        android:theme="@style/Theme.CampReservation" >
+34-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:15:9-53
+35        <activity
+35-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:16:9-27:20
+36            android:name="com.example.campreservation.MainActivity"
+36-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:17:13-41
+37            android:exported="true"
+37-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:18:13-36
+38            android:label="@string/app_name"
+38-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:19:13-45
+39            android:theme="@style/Theme.CampReservation"
+39-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:20:13-57
+40            android:windowSoftInputMode="adjustResize" >
+40-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:21:13-55
+41            <intent-filter>
+41-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:22:13-26:29
+42                <action android:name="android.intent.action.MAIN" />
+42-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:23:17-69
+42-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:23:25-66
+43
+44                <category android:name="android.intent.category.LAUNCHER" />
+44-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:25:17-77
+44-->/Users/oluwafikayoebyn-ahisu/Documents/FALL2026/CMPUT301/project final/project-avatar/app/src/main/AndroidManifest.xml:25:27-74
+45            </intent-filter>
+46        </activity>
+47
+48        <service
+48-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:14:9-23:19
+49            android:name="com.google.firebase.components.ComponentDiscoveryService"
+49-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:15:13-84
+50            android:directBootAware="true"
+50-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:32:13-43
+51            android:exported="false" >
+51-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:16:13-37
+52            <meta-data
+52-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:17:13-19:85
+53                android:name="com.google.firebase.components:com.google.firebase.firestore.FirebaseFirestoreKtxRegistrar"
+53-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:18:17-122
+54                android:value="com.google.firebase.components.ComponentRegistrar" />
+54-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:19:17-82
+55            <meta-data
+55-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:20:13-22:85
+56                android:name="com.google.firebase.components:com.google.firebase.firestore.FirestoreRegistrar"
+56-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:21:17-111
+57                android:value="com.google.firebase.components.ComponentRegistrar" />
+57-->[com.google.firebase:firebase-firestore:26.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/fae0cc4d4bcf640da3696bdd8f8fda08/transformed/firebase-firestore-26.5.0/AndroidManifest.xml:22:17-82
+58            <meta-data
+58-->[com.google.firebase:firebase-storage:22.0.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/bbdb3419d5e6f25c90fc023b044aace3/transformed/firebase-storage-22.0.1/AndroidManifest.xml:30:13-32:85
+59                android:name="com.google.firebase.components:com.google.firebase.storage.FirebaseStorageKtxRegistrar"
+59-->[com.google.firebase:firebase-storage:22.0.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/bbdb3419d5e6f25c90fc023b044aace3/transformed/firebase-storage-22.0.1/AndroidManifest.xml:31:17-118
+60                android:value="com.google.firebase.components.ComponentRegistrar" />
+60-->[com.google.firebase:firebase-storage:22.0.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/bbdb3419d5e6f25c90fc023b044aace3/transformed/firebase-storage-22.0.1/AndroidManifest.xml:32:17-82
+61            <meta-data
+61-->[com.google.firebase:firebase-storage:22.0.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/bbdb3419d5e6f25c90fc023b044aace3/transformed/firebase-storage-22.0.1/AndroidManifest.xml:33:13-35:85
+62                android:name="com.google.firebase.components:com.google.firebase.storage.StorageRegistrar"
+62-->[com.google.firebase:firebase-storage:22.0.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/bbdb3419d5e6f25c90fc023b044aace3/transformed/firebase-storage-22.0.1/AndroidManifest.xml:34:17-107
+63                android:value="com.google.firebase.components.ComponentRegistrar" />
+63-->[com.google.firebase:firebase-storage:22.0.1] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/bbdb3419d5e6f25c90fc023b044aace3/transformed/firebase-storage-22.0.1/AndroidManifest.xml:35:17-82
+64            <meta-data
+64-->[com.google.firebase:firebase-appcheck:19.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/808afcb7f40d41a57208a76432b2b0ce/transformed/firebase-appcheck-19.4.0/AndroidManifest.xml:25:13-27:85
+65                android:name="com.google.firebase.components:com.google.firebase.appcheck.FirebaseAppCheckKtxRegistrar"
+65-->[com.google.firebase:firebase-appcheck:19.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/808afcb7f40d41a57208a76432b2b0ce/transformed/firebase-appcheck-19.4.0/AndroidManifest.xml:26:17-120
+66                android:value="com.google.firebase.components.ComponentRegistrar" />
+66-->[com.google.firebase:firebase-appcheck:19.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/808afcb7f40d41a57208a76432b2b0ce/transformed/firebase-appcheck-19.4.0/AndroidManifest.xml:27:17-82
+67            <meta-data
+67-->[com.google.firebase:firebase-appcheck:19.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/808afcb7f40d41a57208a76432b2b0ce/transformed/firebase-appcheck-19.4.0/AndroidManifest.xml:28:13-30:85
+68                android:name="com.google.firebase.components:com.google.firebase.appcheck.FirebaseAppCheckRegistrar"
+68-->[com.google.firebase:firebase-appcheck:19.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/808afcb7f40d41a57208a76432b2b0ce/transformed/firebase-appcheck-19.4.0/AndroidManifest.xml:29:17-117
+69                android:value="com.google.firebase.components.ComponentRegistrar" />
+69-->[com.google.firebase:firebase-appcheck:19.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/808afcb7f40d41a57208a76432b2b0ce/transformed/firebase-appcheck-19.4.0/AndroidManifest.xml:30:17-82
+70            <meta-data
+70-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:35:13-37:85
+71                android:name="com.google.firebase.components:com.google.firebase.FirebaseCommonKtxRegistrar"
+71-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:36:17-109
+72                android:value="com.google.firebase.components.ComponentRegistrar" />
+72-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:37:17-82
+73        </service>
+74
+75        <activity
+75-->[com.google.android.gms:play-services-base:18.9.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a885c50ecad7ef432b5bc146e28dd0f0/transformed/play-services-base-18.9.0/AndroidManifest.xml:20:9-22:45
+76            android:name="com.google.android.gms.common.api.GoogleApiActivity"
+76-->[com.google.android.gms:play-services-base:18.9.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a885c50ecad7ef432b5bc146e28dd0f0/transformed/play-services-base-18.9.0/AndroidManifest.xml:20:19-85
+77            android:exported="false"
+77-->[com.google.android.gms:play-services-base:18.9.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a885c50ecad7ef432b5bc146e28dd0f0/transformed/play-services-base-18.9.0/AndroidManifest.xml:22:19-43
+78            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+78-->[com.google.android.gms:play-services-base:18.9.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a885c50ecad7ef432b5bc146e28dd0f0/transformed/play-services-base-18.9.0/AndroidManifest.xml:21:19-78
+79
+80        <provider
+80-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:23:9-28:39
+81            android:name="com.google.firebase.provider.FirebaseInitProvider"
+81-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:24:13-77
+82            android:authorities="com.example.campreservation.firebaseinitprovider"
+82-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:25:13-72
+83            android:directBootAware="true"
+83-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:26:13-43
+84            android:exported="false"
+84-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:27:13-37
+85            android:initOrder="100" />
+85-->[com.google.firebase:firebase-common:22.2.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/c910ea62a56b211f1a1c38d1725b2361/transformed/firebase-common-22.2.0/AndroidManifest.xml:28:13-36
+86
+87        <activity
+87-->[androidx.compose.ui:ui-test-manifest:1.11.2] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/eb5172e9470c45c2829dfecfa36c9001/transformed/ui-test-manifest-1.11.2/AndroidManifest.xml:23:9-26:79
+88            android:name="androidx.activity.ComponentActivity"
+88-->[androidx.compose.ui:ui-test-manifest:1.11.2] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/eb5172e9470c45c2829dfecfa36c9001/transformed/ui-test-manifest-1.11.2/AndroidManifest.xml:24:13-63
+89            android:exported="true"
+89-->[androidx.compose.ui:ui-test-manifest:1.11.2] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/eb5172e9470c45c2829dfecfa36c9001/transformed/ui-test-manifest-1.11.2/AndroidManifest.xml:25:13-36
+90            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+90-->[androidx.compose.ui:ui-test-manifest:1.11.2] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/eb5172e9470c45c2829dfecfa36c9001/transformed/ui-test-manifest-1.11.2/AndroidManifest.xml:26:13-76
+91
+92        <provider
+92-->[androidx.emoji2:emoji2:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a7c3ca3731e9e2b32d8eca7886f66008/transformed/emoji2-1.4.0/AndroidManifest.xml:24:9-32:20
+93            android:name="androidx.startup.InitializationProvider"
+93-->[androidx.emoji2:emoji2:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a7c3ca3731e9e2b32d8eca7886f66008/transformed/emoji2-1.4.0/AndroidManifest.xml:25:13-67
+94            android:authorities="com.example.campreservation.androidx-startup"
+94-->[androidx.emoji2:emoji2:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a7c3ca3731e9e2b32d8eca7886f66008/transformed/emoji2-1.4.0/AndroidManifest.xml:26:13-68
+95            android:exported="false" >
+95-->[androidx.emoji2:emoji2:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a7c3ca3731e9e2b32d8eca7886f66008/transformed/emoji2-1.4.0/AndroidManifest.xml:27:13-37
+96            <meta-data
+96-->[androidx.emoji2:emoji2:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a7c3ca3731e9e2b32d8eca7886f66008/transformed/emoji2-1.4.0/AndroidManifest.xml:29:13-31:52
+97                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+97-->[androidx.emoji2:emoji2:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a7c3ca3731e9e2b32d8eca7886f66008/transformed/emoji2-1.4.0/AndroidManifest.xml:30:17-75
+98                android:value="androidx.startup" />
+98-->[androidx.emoji2:emoji2:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/a7c3ca3731e9e2b32d8eca7886f66008/transformed/emoji2-1.4.0/AndroidManifest.xml:31:17-49
+99            <meta-data
+99-->[androidx.lifecycle:lifecycle-process:2.11.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/1a1a77df86cea04d9fefcfb8aeac5817/transformed/lifecycle-process-2.11.0/AndroidManifest.xml:29:13-31:52
+100                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+100-->[androidx.lifecycle:lifecycle-process:2.11.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/1a1a77df86cea04d9fefcfb8aeac5817/transformed/lifecycle-process-2.11.0/AndroidManifest.xml:30:17-78
+101                android:value="androidx.startup" />
+101-->[androidx.lifecycle:lifecycle-process:2.11.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/1a1a77df86cea04d9fefcfb8aeac5817/transformed/lifecycle-process-2.11.0/AndroidManifest.xml:31:17-49
+102            <meta-data
+102-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:29:13-31:52
+103                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+103-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:30:17-85
+104                android:value="androidx.startup" />
+104-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:31:17-49
+105        </provider>
+106
+107        <activity
+107-->[androidx.compose.ui:ui-tooling-android:1.11.2] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f4f9088f129230bb52eda263e7582130/transformed/ui-tooling/AndroidManifest.xml:23:9-25:39
+108            android:name="androidx.compose.ui.tooling.PreviewActivity"
+108-->[androidx.compose.ui:ui-tooling-android:1.11.2] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f4f9088f129230bb52eda263e7582130/transformed/ui-tooling/AndroidManifest.xml:24:13-71
+109            android:exported="true" />
+109-->[androidx.compose.ui:ui-tooling-android:1.11.2] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/f4f9088f129230bb52eda263e7582130/transformed/ui-tooling/AndroidManifest.xml:25:13-36
+110
+111        <uses-library
+111-->[androidx.window:window:1.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/5b6f469931b61527f6606ae297efcce4/transformed/window-1.5.0/AndroidManifest.xml:23:9-25:40
+112            android:name="androidx.window.extensions"
+112-->[androidx.window:window:1.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/5b6f469931b61527f6606ae297efcce4/transformed/window-1.5.0/AndroidManifest.xml:24:13-54
+113            android:required="false" />
+113-->[androidx.window:window:1.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/5b6f469931b61527f6606ae297efcce4/transformed/window-1.5.0/AndroidManifest.xml:25:13-37
+114        <uses-library
+114-->[androidx.window:window:1.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/5b6f469931b61527f6606ae297efcce4/transformed/window-1.5.0/AndroidManifest.xml:26:9-28:40
+115            android:name="androidx.window.sidecar"
+115-->[androidx.window:window:1.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/5b6f469931b61527f6606ae297efcce4/transformed/window-1.5.0/AndroidManifest.xml:27:13-51
+116            android:required="false" />
+116-->[androidx.window:window:1.5.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/5b6f469931b61527f6606ae297efcce4/transformed/window-1.5.0/AndroidManifest.xml:28:13-37
+117
+118        <meta-data
+118-->[com.google.android.gms:play-services-basement:18.9.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/769f28e3ecede4e20568a49240236d08/transformed/play-services-basement-18.9.0/AndroidManifest.xml:21:9-23:69
+119            android:name="com.google.android.gms.version"
+119-->[com.google.android.gms:play-services-basement:18.9.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/769f28e3ecede4e20568a49240236d08/transformed/play-services-basement-18.9.0/AndroidManifest.xml:22:13-58
+120            android:value="@integer/google_play_services_version" />
+120-->[com.google.android.gms:play-services-basement:18.9.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/769f28e3ecede4e20568a49240236d08/transformed/play-services-basement-18.9.0/AndroidManifest.xml:23:13-66
+121
+122        <receiver
+122-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:34:9-52:20
+123            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+123-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:35:13-76
+124            android:directBootAware="false"
+124-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:36:13-44
+125            android:enabled="true"
+125-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:37:13-35
+126            android:exported="true"
+126-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:38:13-36
+127            android:permission="android.permission.DUMP" >
+127-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:39:13-57
+128            <intent-filter>
+128-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:40:13-42:29
+129                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+129-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:17-91
+129-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:25-88
+130            </intent-filter>
+131            <intent-filter>
+131-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:43:13-45:29
+132                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+132-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:17-85
+132-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:25-82
+133            </intent-filter>
+134            <intent-filter>
+134-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:46:13-48:29
+135                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+135-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:17-88
+135-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:25-85
+136            </intent-filter>
+137            <intent-filter>
+137-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:49:13-51:29
+138                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+138-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:17-95
+138-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/oluwafikayoebyn-ahisu/.gradle/caches/9.6.0/transforms/452b41fd010b3e7d96b788c42850ee6c/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:25-92
+139            </intent-filter>
+140        </receiver>
+141    </application>
+142
+143</manifest>
