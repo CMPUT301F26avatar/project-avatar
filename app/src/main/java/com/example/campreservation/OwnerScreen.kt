@@ -479,6 +479,8 @@ class OwnerScreen(
                 onClick = { startEditing(camp) },
                 modifier = Modifier.fillMaxWidth()
             ) {
+                // only shown when the campsite has a picture
+                camp.imageUrl?.let { ShowImage(it, Modifier.size(80.dp)) }
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(camp.campName, style = MaterialTheme.typography.titleMedium)
                     Text(camp.location)
