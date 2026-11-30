@@ -65,7 +65,7 @@ fun CampView(
             MapView().Content(location = place, modifier = Modifier.fillMaxWidth().height(200.dp))
         }
         **/
-        
+
         // Calendar button
         OutlinedButton(onClick = onViewCalendar) {
             Text(if (role == UserRole.OWNER) "Open dates and bookings" else "See available dates")
