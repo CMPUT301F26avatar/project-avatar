@@ -77,6 +77,7 @@ class EntrantView(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val notifier = NotificationService(notificationStore, profiles::findProfile)
+    private val messageService = MessageService(messageStore, notifier)
     private val inboxView = InboxView(entrant.entrantId, notificationStore, messageStore, notifier)
 
     private var page by mutableStateOf(Page.PROFILE)
@@ -494,12 +495,11 @@ class EntrantView(
     // US 01.14.01 - Message owner about reservation
     private fun sendMessage(r: Reservation, text: String, onSent: () -> Unit) {
         if (text.isBlank()) { message = "Write a message first"; return }
-        messageStore.add(Message(senderId = entrant.entrantId, recipientId = r.ownerId, text = text.trim())){ result ->
-             result
-                .onSuccess { message = "Message sent to the owner"; onSent ()}
-                .onFailure { message = "Could not send the message: ${it.message}"}
+        messageService.send(entrant.entrantId, r.ownerId, text, UserRole.ENTRANT.name) { result ->
+            result
+                .onSuccess { message = "Message sent to the owner"; onSent() }
+                .onFailure { message = "Could not send the message: ${it.message}" }
         }
-
     }
 
     @Composable
