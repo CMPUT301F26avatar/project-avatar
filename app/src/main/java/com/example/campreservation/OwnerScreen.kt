@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,11 +43,14 @@ import kotlinx.coroutines.launch
 
 /**
  * Everything a campsite owner sees:
- *  PROFILE  - sign-up / edit profile / delete profile (same profile data as entrants, role = OWNER)
- *  HOME     - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01).
- *             Tapping a campsite opens it for editing.
- *  REGISTER - the campsite form. It registers a new campsite (US 02.01.01, 02.01.02) or,
- *             when [editing] is set, changes an existing one (US 02.01.03).
+ *  PROFILE      - sign-up / edit profile / delete profile (same profile data as entrants, role = OWNER)
+ *  HOME         - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01).
+ *                 Tapping a campsite opens it for editing; its "Lotteries" button opens its lotteries,
+ *                 and "View details & QR code" opens the campsite detail view.
+ *  REGISTER     - the campsite form. It registers a new campsite (US 02.01.01, 02.01.02) or,
+ *                 when [editing] is set, changes an existing one (US 02.01.03).
+ *  LOTTERIES    - the lotteries of one campsite, with a manual "end registration and draw" button.
+ *  LOTTERY_FORM - publishes a lottery (winners, waitlist capacity, extra campsites).
  * The owner is "logged in" by device id, the same way entrants are.
  */
 
@@ -100,13 +104,22 @@ class OwnerScreen(
     private var editing by mutableStateOf<Campsite?>(null)
 
     private var averages by mutableStateOf<Map<String, Double>>(emptyMap())   // campsiteId -> average
-    // lotteries of one campsite
-    private val scope = CoroutineScope(Dispatchers.Main)   // LotteryRepository uses suspend functions
+
+    // lotteries of one campsite (LotteryRepository uses suspend functions, so they run in this scope)
+    private val scope = CoroutineScope(Dispatchers.Main)
     private var lotteryCampsite by mutableStateOf<Campsite?>(null)
     private var lotteries by mutableStateOf<List<Lottery>>(emptyList())
+    private var winners by mutableStateOf<Map<String, List<String>>>(emptyMap())   // lotteryId -> winning entrant ids
+    private var confirmingDraw by mutableStateOf<Lottery?>(null)
+    private var winnerInfo by mutableStateOf<Map<String, Profile>>(emptyMap())          // entrantId -> profile (winners and entrants)
+    private var entrants by mutableStateOf<Map<String, List<WaitlistEntry>>>(emptyMap())   // lotteryId -> who joined (shown on request)
+
+    // lottery form
     private var lotteryStart by mutableStateOf("")
     private var lotteryEnd by mutableStateOf("")
     private var lotteryWinners by mutableStateOf("1")
+    private var lotteryCapacity by mutableStateOf("")                       // blank = no limit
+    private var lotteryExtraCampsites by mutableStateOf<Set<String>>(emptySet())
 
     override fun refresh() {
         load()
@@ -131,6 +144,7 @@ class OwnerScreen(
                         profileExists = true
                         page = Page.HOME
                         loadCampsites()
+                        drawDueLotteries()
                     } else {
                         profile = Profile(deviceId = ownerId, role = UserRole.OWNER.name)
                         profileExists = false
@@ -216,6 +230,8 @@ class OwnerScreen(
     private fun clearCampsiteForm() {
         editing = null
         pickedPhoto = null
+        pinLat = null
+        pinLng = null
         campName = ""; location = ""; descr = ""; occupancy = ""
         price = ""; rules = ""; cancellation = ""; tags = ""
     }
@@ -272,7 +288,9 @@ class OwnerScreen(
             pricePerNight = nightly,
             rules = rules.trim(),
             cancellationPolicy = cancellation.trim(),
-            tags = tagList
+            tags = tagList,
+            latitude = pinLat,
+            longitude = pinLng
         )
 
         // save() runs campsite.validationError() first (blank name, blank location, ...)
@@ -310,25 +328,45 @@ class OwnerScreen(
         loadLotteries()
     }
 
+    /** Lists this campsite's lotteries, including shared ones hosted by another campsite. */
     private fun loadLotteries() {
         val camp = lotteryCampsite ?: return
         scope.launch {
             try {
-                lotteries = lotteryRepo.listings(camp.campsiteId)
+                val list = lotteryRepo.listings(camp.campsiteId)
+                lotteries = list
+                for (l in list.filter { it.drawn }) {
+                    // winners are stored under the HOST campsite, which may not be the one opened
+                    val ids = lotteryRepo.winners(l.hostCampsiteId, l.lotteryId)
+                    winners = winners + (l.lotteryId to ids)
+                    loadWinnerProfiles(ids)
+                }
             } catch (e: Exception) {
                 message = "Could not load lotteries: ${e.message}"
             }
         }
     }
 
-    /** Validates through Lottery.create, then publishes. The repository checks that you own the campsite. */
+    /** Validates through Lottery.create, then publishes. The repository checks that you own the campsites. */
     private fun createLottery() {
         val camp = lotteryCampsite ?: return
-        val winners = lotteryWinners.trim().toIntOrNull() ?: run {
+        val winnerCount = lotteryWinners.trim().toIntOrNull() ?: run {
             message = "Winners must be a whole number"; return
         }
+        val capacityText = lotteryCapacity.trim()
+        val capacity: Int? = if (capacityText.isEmpty()) null
+        else capacityText.toIntOrNull() ?: run {
+            message = "Waitlist capacity must be a whole number, or blank for no limit"; return
+        }
         val lottery = try {
-            Lottery.create(lotteryRepo.newId(camp.campsiteId), lotteryStart.trim(), lotteryEnd.trim(), winners)
+            Lottery.create(
+                id = lotteryRepo.newId(camp.campsiteId),
+                start = lotteryStart.trim(),
+                end = lotteryEnd.trim(),
+                winners = winnerCount,
+                waitlistCapacity = capacity,
+                campsiteIds = lotteryExtraCampsites.toList()   // publish() adds this (host) campsite itself
+            )
         } catch (e: IllegalArgumentException) {
             message = e.message
             return
@@ -338,10 +376,64 @@ class OwnerScreen(
                 lotteryRepo.publish(camp.campsiteId, ownerId, lottery)
                 message = "Lottery published"
                 lotteryStart = ""; lotteryEnd = ""; lotteryWinners = "1"
+                lotteryCapacity = ""; lotteryExtraCampsites = emptySet()
                 page = Page.LOTTERIES
                 loadLotteries()
             } catch (e: Exception) {
                 message = e.message
+            }
+        }
+    }
+
+    /**
+     * Ends registration now and picks the winners. Always uses the lottery's HOST campsite, because only the
+     * host owner can draw. Safe to retry: a draw that already happened only redelivers results.
+     */
+    private fun endAndDraw(l: Lottery) {
+        scope.launch {
+            try {
+                lotteryRepo.closeRegistration(l.hostCampsiteId, l.lotteryId, ownerId)
+                val won = lotteryRepo.draw(l.hostCampsiteId, l.lotteryId, ownerId)
+                winners = winners + (l.lotteryId to won)
+                loadWinnerProfiles(won)
+                message = if (won.isEmpty()) "Drawn, but nobody had entered" else "Drawn: ${won.size} winner(s) selected"
+                loadLotteries()
+            } catch (e: Exception) {
+                message = e.message
+            }
+        }
+    }
+
+    /** Draws lotteries whose registration has closed (US 02.05.01) and retries unfinished result delivery. */
+    private fun drawDueLotteries() {
+        scope.launch {
+            try {
+                val done = lotteryRepo.drawDueLotteries(ownerId)
+                if (done.isNotEmpty()) message = "${done.size} lottery(ies) drawn automatically"
+            } catch (e: Exception) {
+                message = "Could not run due draws: ${e.message}"
+            }
+        }
+    }
+
+    /** Looks up each person's profile so the owner sees a name and email instead of an id. */
+    private fun loadWinnerProfiles(ids: List<String>) {
+        ids.filter { it !in winnerInfo }.forEach { id ->
+            profiles.findProfile(id) { result ->
+                result.onSuccess { p -> if (p != null) winnerInfo = winnerInfo + (id to p) }
+            }
+        }
+    }
+
+    /** Loads everyone who joined one lottery's waitlist (only participating owners may read it). */
+    private fun loadEntrants(l: Lottery) {
+        scope.launch {
+            try {
+                val list = lotteryRepo.waitlistEntries(l.hostCampsiteId, l.lotteryId, ownerId)
+                entrants = entrants + (l.lotteryId to list)
+                loadWinnerProfiles(list.map { it.entrantId })
+            } catch (e: Exception) {
+                message = "Could not load entrants: ${e.message}"
             }
         }
     }
@@ -407,6 +499,17 @@ class OwnerScreen(
                 dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancel") } }
             )
         }
+
+        // confirm before ending a lottery and drawing
+        confirmingDraw?.let { l ->
+            AlertDialog(
+                onDismissRequest = { confirmingDraw = null },
+                title = { Text("End this lottery?") },
+                text = { Text("Registration closes now and ${l.winnerCount} winner(s) are picked at random. Entrants are sent their results. This can't be undone.") },
+                confirmButton = { TextButton(onClick = { confirmingDraw = null; endAndDraw(l) }) { Text("Draw") } },
+                dismissButton = { TextButton(onClick = { confirmingDraw = null }) { Text("Cancel") } }
+            )
+        }
     }
 
     @Composable
@@ -437,12 +540,8 @@ class OwnerScreen(
                     Text(camp.location)
                     Text("Up to ${camp.maxOccupancy} guests - $${camp.pricePerNight} per night")
                     Text(averages[camp.campsiteId]?.let { "Rating: %.1f / 5".format(it) } ?: "No ratings yet")
-                    OutlinedButton(
-                        onClick = { openLotteries(camp) }
-                    ) { Text("Lotteries") }
-                    OutlinedButton(
-                        onClick = { selected = camp }
-                    ) { Text("View details & QR code") }
+                    OutlinedButton(onClick = { openLotteries(camp) }) { Text("Lotteries") }
+                    OutlinedButton(onClick = { selected = camp }) { Text("View details & QR code") }
                 }
             }
         }
@@ -462,10 +561,7 @@ class OwnerScreen(
             Text("Receive notifications", modifier = Modifier.weight(1f))
             Switch(checked = notificationsOn, onCheckedChange = { notificationsOn = it })
         }
-        Button(
-            onClick = { saveProfile() },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Save") }
+        Button(onClick = { saveProfile() }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
 
         if (profileExists) {
             OutlinedButton(
@@ -539,7 +635,8 @@ class OwnerScreen(
 
     @Composable
     private fun LotteriesSection() {
-        Text("Lotteries: ${lotteryCampsite?.campName ?: ""}", style = MaterialTheme.typography.headlineMedium)
+        val camp = lotteryCampsite
+        Text("Lotteries: ${camp?.campName ?: ""}", style = MaterialTheme.typography.headlineMedium)
         Button(
             onClick = { message = null; page = Page.LOTTERY_FORM },
             modifier = Modifier.fillMaxWidth()
@@ -547,10 +644,52 @@ class OwnerScreen(
         if (lotteries.isEmpty()) Text("No lotteries for this campsite yet")
         lotteries.forEach { l ->
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${l.bookingStart} to ${l.bookingEnd}", style = MaterialTheme.typography.titleMedium)
-                    Text("${l.winnerCount} winner(s)")
-                    Text(if (l.drawn) "Drawn" else "Waiting for the draw")
+                    Text("${l.winnerCount} winner(s) - waitlist " + (l.waitlistCapacity?.let { "limit $it" } ?: "no limit"))
+                    if (l.campsiteIds.size > 1) {
+                        val names = l.campsiteIds.map { id ->
+                            myCampsites.firstOrNull { it.campsiteId == id }?.campName ?: "another owner's campsite"
+                        }
+                        Text("Campsites: ${names.joinToString(", ")}")
+                    }
+                    if (l.drawn) {
+                        Text("Drawn")
+                        val won = winners[l.lotteryId].orEmpty()
+                        if (won.isEmpty()) {
+                            Text("No winners")
+                        } else {
+                            Text("Winners:", style = MaterialTheme.typography.titleSmall)
+                            won.forEach { id ->
+                                val p = winnerInfo[id]
+                                Text(if (p != null) "${p.name.ifBlank { "(no name)" }} - ${p.email}" else id)
+                            }
+                        }
+                    } else if (l.hostCampsiteId == camp?.campsiteId) {
+                        OutlinedButton(onClick = { confirmingDraw = l }) { Text("End registration and draw") }
+                    } else {
+                        Text("Shared lottery: the host campsite's owner runs the draw")
+                    }
+
+                    // who has joined this lottery
+                    val joined = entrants[l.lotteryId]
+                    if (joined == null) {
+                        OutlinedButton(onClick = { loadEntrants(l) }) { Text("Show entrants") }
+                    } else {
+                        Text("Entrants (${joined.size}):", style = MaterialTheme.typography.titleSmall)
+                        if (joined.isEmpty()) Text("Nobody has joined yet")
+                        joined.forEach { e ->
+                            val p = winnerInfo[e.entrantId]
+                            Text(
+                                if (p != null) "${p.name.ifBlank { e.name.ifBlank { "(no name)" } }} - ${p.email}"
+                                else e.name.ifBlank { e.entrantId }
+                            )
+                        }
+                        Row {
+                            TextButton(onClick = { loadEntrants(l) }) { Text("Refresh") }
+                            TextButton(onClick = { entrants = entrants - l.lotteryId }) { Text("Hide") }
+                        }
+                    }
                 }
             }
         }
@@ -566,6 +705,26 @@ class OwnerScreen(
         Field("Booking start (YYYY-MM-DD)", lotteryStart) { lotteryStart = it }
         Field("Booking end (YYYY-MM-DD)", lotteryEnd) { lotteryEnd = it }
         Field("Number of winners", lotteryWinners, KeyboardType.Number) { lotteryWinners = it }
+        Field("Waitlist capacity (blank = no limit)", lotteryCapacity, KeyboardType.Number) { lotteryCapacity = it }
+
+        // Other campsites of this owner that the same lottery can cover
+        val others = myCampsites.filter { it.campsiteId != lotteryCampsite?.campsiteId }
+        if (others.isNotEmpty()) {
+            Text("Also include these campsites (optional)", style = MaterialTheme.typography.titleSmall)
+            others.forEach { c ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = c.campsiteId in lotteryExtraCampsites,
+                        onCheckedChange = { on ->
+                            lotteryExtraCampsites =
+                                if (on) lotteryExtraCampsites + c.campsiteId else lotteryExtraCampsites - c.campsiteId
+                        }
+                    )
+                    Text(c.campName)
+                }
+            }
+        }
+
         Button(onClick = { createLottery() }, modifier = Modifier.fillMaxWidth()) { Text("Publish lottery") }
         OutlinedButton(
             onClick = { message = null; page = Page.LOTTERIES },
