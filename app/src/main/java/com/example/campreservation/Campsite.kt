@@ -13,7 +13,12 @@ data class Campsite ( val campsiteId: String = UUID.randomUUID().toString(), //e
     val tags: List<String> = emptyList(),
     val imageUrl: String? = null,       //url instead of image class/may change
     val averageRating: Double = 0.0,
-    val ratingCount: Int = 0
+    val ratingCount: Int = 0,
+    val imageUrl: String? = null,        //url instead of image class/may change
+    val latitude: Double? = null,       // Location attributes
+    val longitude: Double? = null,
+    val availableFrom: Long = 0,
+    val availableUntil: Long = 0
     ) {
         // Used by the registration form before saving (US 02.01.01). Should be written into
         fun validationError(): String? = when {
@@ -21,6 +26,7 @@ data class Campsite ( val campsiteId: String = UUID.randomUUID().toString(), //e
             location.isBlank() -> "Location is required"
             maxOccupancy <= 0 -> "Max occupancy must be at least 1"
             pricePerNight < 0 -> "Price can't be negative"
+            availableUntil != 0L && availableUntil < availableFrom -> "Last open day must be after the first"
             else -> null
         }
 
