@@ -1,5 +1,8 @@
 package com.example.campreservation
 
+
+import com.google.firebase.firestore.ListenerRegistration
+
 interface EntrantInterface {
     fun searchCampsites(query: String,
                         repository: CampsiteRepository,
@@ -12,7 +15,9 @@ interface EntrantInterface {
         onResult: (Result<Campsite?>) -> Unit)
 
 
-    fun uploadProfileImage(image: AppImage)
+    fun uploadProfileImage(image: AppImage, repository: ProfileRepository, onResult: (Result<Unit>) -> Unit)
+
+    fun saveProfile(repository: ProfileRepository, onResult: (Result<Unit>) -> Unit)
 
     fun makeReservation(
         campsite: Campsite,
@@ -32,13 +37,18 @@ interface EntrantInterface {
         repository: ReservationRepository,
         onResult: (Result<List<Reservation>>) -> Unit)
 
-    // Reads a scanned QR code's text and returns the campsite id in it, or null (US 01.12.01).
-    fun scanQRCode(scannedText: String?): String?
+    suspend fun joinWaitlist(campsiteId: String, lotteryId: String, lotteries: LotteryRepository)
 
-    /**
-    fun joinWaitlist(waitList: WaitList): Boolean
-    fun leaveWaitlist(waitList: WaitList): Boolean
-    fun receiveNotification(notification: Notification)
-    fun rateCampsite(rating: Rating, repository: RatingRepository)
-    **/
+    suspend fun leaveWaitlist(campsiteId: String, lotteryId: String, lotteries: LotteryRepository)
+
+    fun listenToOutcome(
+        campsiteId: String, lotteryId: String, lotteries: LotteryRepository,
+        onChange: (Result<LotteryOutcome?>) -> Unit
+    ): ListenerRegistration
+
+    fun rateCampsite(campsiteId: String, stars: Int, comment: String,
+                     ratings: RatingSystem, onResult: (Result<Rating>) ->Unit)
+
+    fun scanQRCode(text: String): String?
+
 }
