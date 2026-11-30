@@ -386,4 +386,17 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
 
     private fun stableId(vararg parts: String): String =
         UUID.nameUUIDFromBytes(parts.joinToString("\u0000").toByteArray(Charsets.UTF_8)).toString()
+
+    /** Ends registration now, so the draw is allowed. Only the host campsite's owner, and only before the draw. */
+    suspend fun closeRegistration(campsiteId: String, lotteryId: String, ownerId: String) {
+        val camp = campsite(campsiteId)
+        val ref = listing(campsiteId, lotteryId)
+        db.runTransaction { transaction ->
+            requireOwner(transaction.get(camp), ownerId)
+            val snapshot = transaction.get(ref)
+            val lottery = readLottery(snapshot)
+            check(!lottery.drawn) { "This lottery has already been drawn" }
+            transaction.update(ref, "registrationClosesAt", minOf(lottery.registrationClosesAt, System.currentTimeMillis()))
+        }.await()
+    }
 }
