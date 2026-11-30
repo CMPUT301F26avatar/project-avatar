@@ -62,7 +62,7 @@ dependencies {
     implementation("com.google.firebase:firebase-storage")
     implementation("io.coil-kt:coil-compose:2.6.0")
 
-    implementation("com.google.zxing:core:3.5.3")                    // draws QR code
+    implementation("com.google.zxing:core:3.5.3")                    // draws QR codes
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")   // camera QR scanner
 
     testImplementation(libs.junit)
