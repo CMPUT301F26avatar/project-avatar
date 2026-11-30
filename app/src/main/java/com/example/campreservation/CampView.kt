@@ -106,7 +106,7 @@ fun CampView(
         }
     }
 }/**
- * Draws a QR code picture for [text] (used by CampView above).
+ * Draw a QR code picture for [text] (used by CampView above).
  * The ZXing library turns the text into a grid of true/false squares (a BitMatrix):
  * true = black square, false = white square. We copy that grid onto a Bitmap, pixel by pixel.
  */
