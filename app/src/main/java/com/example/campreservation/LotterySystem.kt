@@ -2,7 +2,7 @@ package com.example.campreservation
 
 import kotlin.random.Random
 
-enum class LotteryOutcome { WON, LOST }
+enum class LotteryOutcome { WON, LOST, DECLINED }
 
 class LotterySystem(private val random: Random = Random.Default) {
     /** Samples entrant IDs without replacement. Each distinct ID gets one chance. */
