@@ -1,11 +1,17 @@
 package com.example.campreservation
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -26,21 +32,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import android.content.Context
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Everything a campsite owner sees:
  *  PROFILE  - sign-up / edit profile / delete profile (same profile data as entrants, role = OWNER)
- *  HOME     - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01)
- *  REGISTER - the registration form (US 02.01.01, 02.01.02)
+ *  HOME     - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01).
+ *             Tapping a campsite opens it for editing.
+ *  REGISTER - the campsite form. It registers a new campsite (US 02.01.01, 02.01.02) or,
+ *             when [editing] is set, changes an existing one (US 02.01.03).
  * The owner is "logged in" by device id, the same way entrants are.
  */
 
@@ -49,10 +54,12 @@ class OwnerScreen(
     private val ownerId: String,
     private val profiles: ProfileRepository,
     private val campsites: CampsiteRepository,
-    private val images: ImageRepository = ImageRepository()
+    private val images: ImageRepository = ImageRepository(),
+    private val ratingSystem: RatingSystem = RatingSystem(),
+    private val lotteryRepo: LotteryRepository = LotteryRepository()
 ) : Screen() {
 
-    private enum class Page { PROFILE, HOME, REGISTER }
+    private enum class Page { PROFILE, HOME, REGISTER, LOTTERIES, LOTTERY_FORM }
 
     override val role = UserRole.OWNER
 
@@ -82,6 +89,18 @@ class OwnerScreen(
     private var tags by mutableStateOf("")
 
     private var myCampsites by mutableStateOf<List<Campsite>>(emptyList())
+
+    // the campsite being edited, or null when the form is registering a new one
+    private var editing by mutableStateOf<Campsite?>(null)
+
+    private var averages by mutableStateOf<Map<String, Double>>(emptyMap())   // campsiteId -> average
+    // lotteries of one campsite
+    private val scope = CoroutineScope(Dispatchers.Main)   // LotteryRepository uses suspend functions
+    private var lotteryCampsite by mutableStateOf<Campsite?>(null)
+    private var lotteries by mutableStateOf<List<Lottery>>(emptyList())
+    private var lotteryStart by mutableStateOf("")
+    private var lotteryEnd by mutableStateOf("")
+    private var lotteryWinners by mutableStateOf("1")
 
     override fun refresh() {
         load()
@@ -121,8 +140,21 @@ class OwnerScreen(
     private fun loadCampsites() {
         campsites.getByOwner(ownerId) { result ->
             result
-                .onSuccess { myCampsites = it }
+                .onSuccess {
+                    myCampsites = it
+                    loadAverages(it)
+                }
                 .onFailure { message = "Could not load your campsites: ${it.message}" }
+        }
+    }
+
+    private fun loadAverages(list: List<Campsite>) {
+        list.forEach { camp ->
+            ratingSystem.load(camp.campsiteId) { result ->
+                result.onSuccess { ratings ->
+                    RatingSystem.average(ratings)?.let { averages = averages + (camp.campsiteId to it) }
+                }
+            }
         }
     }
 
@@ -174,12 +206,32 @@ class OwnerScreen(
 
     // ---------- campsites ----------
 
+    /** Empties the form and leaves edit mode, so the next form opens as a new registration. */
     private fun clearCampsiteForm() {
+        editing = null
+        pickedPhoto = null
         campName = ""; location = ""; descr = ""; occupancy = ""
         price = ""; rules = ""; cancellation = ""; tags = ""
     }
 
-    private fun registerCampsite(context: Context) {
+    /** Fills the form with [camp] and opens it in edit mode (US 02.01.03). */
+    private fun startEditing(camp: Campsite) {
+        clearCampsiteForm()
+        editing = camp
+        campName = camp.campName
+        location = camp.location
+        descr = camp.descr
+        occupancy = camp.maxOccupancy.toString()
+        price = camp.pricePerNight.toString()
+        rules = camp.rules
+        cancellation = camp.cancellationPolicy
+        tags = camp.tags.joinToString(", ")
+        message = null
+        page = Page.REGISTER
+    }
+
+    /** Registers a new campsite, or saves changes to the one being edited. */
+    private fun saveCampsite(context: Context) {
         // The form gives text, so check the numbers before building a Campsite
         val maxGuests = occupancy.trim().toIntOrNull() ?: run {
             message = "Max occupancy must be a whole number"; return
@@ -187,10 +239,21 @@ class OwnerScreen(
         val nightly = price.trim().toDoubleOrNull() ?: run {
             message = "Price must be a number like 65 or 65.50"; return
         }
-
+        val tagList = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val existing = editing
         val photo = pickedPhoto   // remember the chosen photo before the form is cleared
 
-        val campsite = Campsite(
+        // Editing copies the original, so the id, image and any fields this form doesn't show are kept
+        val campsite = existing?.copy(
+            campName = campName.trim(),
+            descr = descr.trim(),
+            location = location.trim(),
+            maxOccupancy = maxGuests,
+            pricePerNight = nightly,
+            rules = rules.trim(),
+            cancellationPolicy = cancellation.trim(),
+            tags = tagList
+        ) ?: Campsite(
             ownerId = ownerId,
             campName = campName.trim(),
             descr = descr.trim(),
@@ -199,18 +262,18 @@ class OwnerScreen(
             pricePerNight = nightly,
             rules = rules.trim(),
             cancellationPolicy = cancellation.trim(),
-            tags = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            tags = tagList
         )
 
         // save() runs campsite.validationError() first (blank name, blank location, ...)
         campsites.save(campsite) { result ->
             result
                 .onSuccess {
-                    message = if (photo != null) "Registered \"${campsite.campName}\". Uploading photo..."
-                    else "Registered \"${campsite.campName}\""
+                    val verb = if (existing != null) "Saved" else "Registered"
+                    message = if (photo != null) "$verb \"${campsite.campName}\". Uploading photo..."
+                    else "$verb \"${campsite.campName}\""
                     // the photo is uploaded after the save because the campsite's id has to exist first
                     if (photo != null) uploadCampsitePhoto(context, campsite.campsiteId, photo)
-                    pickedPhoto = null
                     clearCampsiteForm()
                     loadCampsites()
                     page = Page.HOME
@@ -224,6 +287,52 @@ class OwnerScreen(
             result
                 .onSuccess { image -> campsites.setImageUrl(campsiteId, image.url) { loadCampsites() } }
                 .onFailure { message = "Campsite saved, but the photo failed: ${it.message}" }
+        }
+    }
+
+    // ---------- lotteries ----------
+
+    private fun openLotteries(camp: Campsite) {
+        lotteryCampsite = camp
+        lotteries = emptyList()
+        message = null
+        page = Page.LOTTERIES
+        loadLotteries()
+    }
+
+    private fun loadLotteries() {
+        val camp = lotteryCampsite ?: return
+        scope.launch {
+            try {
+                lotteries = lotteryRepo.listings(camp.campsiteId)
+            } catch (e: Exception) {
+                message = "Could not load lotteries: ${e.message}"
+            }
+        }
+    }
+
+    /** Validates through Lottery.create, then publishes. The repository checks that you own the campsite. */
+    private fun createLottery() {
+        val camp = lotteryCampsite ?: return
+        val winners = lotteryWinners.trim().toIntOrNull() ?: run {
+            message = "Winners must be a whole number"; return
+        }
+        val lottery = try {
+            Lottery.create(lotteryRepo.newId(camp.campsiteId), lotteryStart.trim(), lotteryEnd.trim(), winners)
+        } catch (e: IllegalArgumentException) {
+            message = e.message
+            return
+        }
+        scope.launch {
+            try {
+                lotteryRepo.publish(camp.campsiteId, ownerId, lottery)
+                message = "Lottery published"
+                lotteryStart = ""; lotteryEnd = ""; lotteryWinners = "1"
+                page = Page.LOTTERIES
+                loadLotteries()
+            } catch (e: Exception) {
+                message = e.message
+            }
         }
     }
 
@@ -244,6 +353,8 @@ class OwnerScreen(
                 loading -> CircularProgressIndicator()
                 page == Page.PROFILE -> ProfileSection()
                 page == Page.HOME -> HomeSection()
+                page == Page.LOTTERIES -> LotteriesSection()
+                page == Page.LOTTERY_FORM -> LotteryFormSection()
                 else -> RegisterSection()
             }
 
@@ -265,7 +376,7 @@ class OwnerScreen(
     private fun HomeSection() {
         Text("Welcome, ${profile.name}", style = MaterialTheme.typography.headlineMedium)
         Button(
-            onClick = { message = null; page = Page.REGISTER },
+            onClick = { message = null; clearCampsiteForm(); page = Page.REGISTER },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Register a campsite") }
         OutlinedButton(
@@ -276,13 +387,22 @@ class OwnerScreen(
         Text("My campsites", style = MaterialTheme.typography.titleLarge)
         if (myCampsites.isEmpty()) {
             Text("You haven't registered any campsites yet")
+        } else {
+            Text("Tap a campsite to edit it", style = MaterialTheme.typography.bodySmall)
         }
         myCampsites.forEach { camp ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                onClick = { startEditing(camp) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(camp.campName, style = MaterialTheme.typography.titleMedium)
                     Text(camp.location)
                     Text("Up to ${camp.maxOccupancy} guests - $${camp.pricePerNight} per night")
+                    Text(averages[camp.campsiteId]?.let { "Rating: %.1f / 5".format(it) } ?: "No ratings yet")
+                    OutlinedButton(
+                        onClick = { openLotteries(camp) }
+                    ) { Text("Lotteries") }
                 }
             }
         }
@@ -302,7 +422,10 @@ class OwnerScreen(
             Text("Receive notifications", modifier = Modifier.weight(1f))
             Switch(checked = notificationsOn, onCheckedChange = { notificationsOn = it })
         }
-        Button(onClick = { saveProfile() }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+        Button(
+            onClick = { saveProfile() },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Save") }
 
         if (profileExists) {
             OutlinedButton(
@@ -323,7 +446,10 @@ class OwnerScreen(
 
     @Composable
     private fun RegisterSection() {
-        Text("Register a campsite", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            if (editing != null) "Edit campsite" else "Register a campsite",
+            style = MaterialTheme.typography.headlineMedium
+        )
         Field("Campsite name", campName) { campName = it }
         Field("Location (town or area)", location) { location = it }
         Field("Description / amenities", descr, singleLine = false) { descr = it }
@@ -337,17 +463,57 @@ class OwnerScreen(
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) pickedPhoto = uri
         }
+        // Show the newly picked photo, or the campsite's current one while editing
+        val shownPhoto = pickedPhoto?.toString() ?: editing?.imageUrl
         Row(verticalAlignment = Alignment.CenterVertically) {
-            pickedPhoto?.let { ShowImage(it.toString(), Modifier.size(72.dp)) }
+            shownPhoto?.let { ShowImage(it, Modifier.size(72.dp)) }
             OutlinedButton(
                 onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.padding(start = 12.dp)
-            ) { Text(if (pickedPhoto == null) "Add photo (optional)" else "Change photo") }
+            ) { Text(if (shownPhoto == null) "Add photo (optional)" else "Change photo") }
         }
 
-        Button(onClick = { registerCampsite(context) }, modifier = Modifier.fillMaxWidth()) { Text("Publish") }
+        Button(onClick = { saveCampsite(context) }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (editing != null) "Save changes" else "Publish")
+        }
         OutlinedButton(
-            onClick = { message = null; pickedPhoto = null; page = Page.HOME },
+            onClick = { message = null; clearCampsiteForm(); page = Page.HOME },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Cancel") }
+    }
+
+    @Composable
+    private fun LotteriesSection() {
+        Text("Lotteries: ${lotteryCampsite?.campName ?: ""}", style = MaterialTheme.typography.headlineMedium)
+        Button(
+            onClick = { message = null; page = Page.LOTTERY_FORM },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("New lottery") }
+        if (lotteries.isEmpty()) Text("No lotteries for this campsite yet")
+        lotteries.forEach { l ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("${l.bookingStart} to ${l.bookingEnd}", style = MaterialTheme.typography.titleMedium)
+                    Text("${l.winnerCount} winner(s)")
+                    Text(if (l.drawn) "Drawn" else "Waiting for the draw")
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { message = null; page = Page.HOME },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Back") }
+    }
+
+    @Composable
+    private fun LotteryFormSection() {
+        Text("New lottery", style = MaterialTheme.typography.headlineMedium)
+        Field("Booking start (YYYY-MM-DD)", lotteryStart) { lotteryStart = it }
+        Field("Booking end (YYYY-MM-DD)", lotteryEnd) { lotteryEnd = it }
+        Field("Number of winners", lotteryWinners, KeyboardType.Number) { lotteryWinners = it }
+        Button(onClick = { createLottery() }, modifier = Modifier.fillMaxWidth()) { Text("Publish lottery") }
+        OutlinedButton(
+            onClick = { message = null; page = Page.LOTTERIES },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Cancel") }
     }
