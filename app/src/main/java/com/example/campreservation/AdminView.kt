@@ -226,16 +226,25 @@ class AdminView(
 
         campsites.forEach { camp ->
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(camp.campName, style = MaterialTheme.typography.titleMedium)
-                    Text("${camp.location} - up to ${camp.maxOccupancy} guests")
-                    Text("Owner: ${camp.ownerId}", style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = {
-                        ask(
-                            "Remove \"${camp.campName}\"?",
-                            "The listing disappears for everyone. This can't be undone."
-                        ) { removeCampsite(camp) }
-                    }) { Text("Remove campsite") }
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    camp.imageUrl?.let { ShowImage(it, Modifier.size(80.dp)) }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(camp.campName, style = MaterialTheme.typography.titleMedium)
+                        Text("${camp.location} - up to ${camp.maxOccupancy} guests")
+                        Text("Owner: ${camp.ownerId}", style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = {
+                            ask(
+                                "Remove \"${camp.campName}\"?",
+                                "The listing disappears for everyone. This can't be undone."
+                            ) { removeCampsite(camp) }
+                        }) { Text("Remove campsite") }
+                    }
                 }
             }
         }
@@ -250,22 +259,32 @@ class AdminView(
 
         all.forEach { p ->
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(p.name.ifBlank { "(no name)" }, style = MaterialTheme.typography.titleMedium)
-                    Text("${p.email} - ${p.role}")
-                    Text("Device ID: ${p.deviceId}", style = MaterialTheme.typography.bodySmall)
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // only shown when the person has added a profile picture
+                    p.profileImageUrl?.let { ShowImage(it, Modifier.size(64.dp)) }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(p.name.ifBlank { "(no name)" }, style = MaterialTheme.typography.titleMedium)
+                        Text("${p.email} - ${p.role}")
+                        Text("Device ID: ${p.deviceId}", style = MaterialTheme.typography.bodySmall)
 
-                    if (p.deviceId == admin.adminId) {
-                        Text("This is you")
-                    } else {
-                        val isOwner = p.role == UserRole.OWNER.name
-                        OutlinedButton(onClick = {
-                            ask(
-                                if (isOwner) "Remove owner ${p.name}?" else "Remove profile ${p.name}?",
-                                if (isOwner) "Their profile and all of their campsites will be deleted. This can't be undone."
-                                else "Their profile and photo will be deleted. This can't be undone."
-                            ) { removeProfile(p) }
-                        }) { Text(if (isOwner) "Remove owner" else "Remove profile") }
+                        if (p.deviceId == admin.adminId) {
+                            Text("This is you")
+                        } else {
+                            val isOwner = p.role == UserRole.OWNER.name
+                            OutlinedButton(onClick = {
+                                ask(
+                                    if (isOwner) "Remove owner ${p.name}?" else "Remove profile ${p.name}?",
+                                    if (isOwner) "Their profile and all of their campsites will be deleted. This can't be undone."
+                                    else "Their profile and photo will be deleted. This can't be undone."
+                                ) { removeProfile(p) }
+                            }) { Text(if (isOwner) "Remove owner" else "Remove profile") }
+                        }
                     }
                 }
             }
@@ -275,10 +294,14 @@ class AdminView(
     @Composable
     private fun ImagesSection() {
         Header("Images")
+        // Look up each uploader's profile by device id, so the name can be shown beside the id
+        val people = admin.browseProfiles().associateBy { it.deviceId }
+
         if (loading) CircularProgressIndicator()
         else if (images.isEmpty()) Text("No uploaded images")
 
         images.forEach { img ->
+            val uploader = people[img.uploaderId]
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ShowImage(img.url, Modifier.size(80.dp))
@@ -290,7 +313,9 @@ class AdminView(
                             if (img.isProfileImage()) "Profile image" else "Campsite image",
                             style = MaterialTheme.typography.titleMedium
                         )
-                        Text("Uploaded by ${img.uploaderId}", style = MaterialTheme.typography.bodySmall)
+                        Text("Name: " + (uploader?.name?.ifBlank { "(no name)" } ?: "(profile no longer exists)"))
+                        Text("Email: " + (uploader?.email?.ifBlank { "(no email)" } ?: "-"))
+
                         OutlinedButton(onClick = {
                             ask("Remove this image?", "The picture is deleted and no longer shown anywhere.") {
                                 removeImage(img)
