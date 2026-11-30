@@ -75,6 +75,7 @@ class OwnerScreen(
     private var loading by mutableStateOf(true)
     private var message by mutableStateOf<String?>(null)
     private var confirmingDelete by mutableStateOf(false)
+    private var confirmingDeleteCampsite by mutableStateOf<Campsite?>(null)   // campsite waiting for delete confirmation
 
     private var pickedPhoto by mutableStateOf<Uri?>(null)
 
@@ -214,9 +215,9 @@ class OwnerScreen(
     private fun deleteProfile() {
         confirmingDelete = false
         // Take the owner's listings down too, so entrants can't find campsites nobody manages
-        //campsites.getByOwner(ownerId) { result ->
-        //  result.onSuccess { list -> list.forEach { campsites.delete(it.campsiteId) {} } }
-        //}
+        campsites.getByOwner(ownerId) { result ->
+          result.onSuccess { list -> list.forEach { campsites.delete(it.campsiteId) {} } }
+        }
         profiles.removeProfile(profile) { result ->
             result
                 .onSuccess { onChangeRole() }   // back to the role choice screen
@@ -307,6 +308,20 @@ class OwnerScreen(
                     page = Page.HOME
                 }
                 .onFailure { message = it.message }
+        }
+    }
+
+    /** Deletes one of the owner's campsites, then returns to the home list. */
+    private fun deleteCampsite(camp: Campsite) {
+        campsites.delete(camp.campsiteId) { result ->
+            result
+                .onSuccess {
+                    message = "Deleted \"${camp.campName}\""
+                    clearCampsiteForm()
+                    loadCampsites()
+                    page = Page.HOME
+                }
+                .onFailure { message = "Could not delete campsite: ${it.message}" }
         }
     }
 
@@ -464,7 +479,7 @@ class OwnerScreen(
                 onJoinWaitlist = {}, onLeaveWaitlist = {},
                 onEditCampsite = { selected = null; startEditing(open) },
                 onManageLottery = { selected = null; openLotteries(open) },
-                onRemoveCampsite = {},
+                onRemoveCampsite = { selected = null; confirmingDeleteCampsite = open },
                 onBack = { selected = null },
                 onViewCalendar = { calendarFor = open }
             )
@@ -497,6 +512,17 @@ class OwnerScreen(
                 text = { Text("This permanently deletes your profile and all of your campsite listings. This can't be undone.") },
                 confirmButton = { TextButton(onClick = { deleteProfile() }) { Text("Delete") } },
                 dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancel") } }
+            )
+        }
+
+        // confirm before deleting a campsite
+        confirmingDeleteCampsite?.let { camp ->
+            AlertDialog(
+                onDismissRequest = { confirmingDeleteCampsite = null },
+                title = { Text("Delete this campsite?") },
+                text = { Text("\"${camp.campName}\" will be permanently removed. This can't be undone.") },
+                confirmButton = { TextButton(onClick = { confirmingDeleteCampsite = null; deleteCampsite(camp) }) { Text("Delete") } },
+                dismissButton = { TextButton(onClick = { confirmingDeleteCampsite = null }) { Text("Cancel") } }
             )
         }
 
@@ -542,6 +568,7 @@ class OwnerScreen(
                     Text(averages[camp.campsiteId]?.let { "Rating: %.1f / 5".format(it) } ?: "No ratings yet")
                     OutlinedButton(onClick = { openLotteries(camp) }) { Text("Lotteries") }
                     OutlinedButton(onClick = { selected = camp }) { Text("View details & QR code") }
+                    OutlinedButton(onClick = { confirmingDeleteCampsite = camp }) { Text("Delete campsite") }
                 }
             }
         }
@@ -631,6 +658,12 @@ class OwnerScreen(
             onClick = { message = null; clearCampsiteForm(); page = Page.HOME },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Cancel") }
+        editing?.let { camp ->
+            OutlinedButton(
+                onClick = { confirmingDeleteCampsite = camp },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Delete campsite") }
+        }
     }
 
     @Composable
