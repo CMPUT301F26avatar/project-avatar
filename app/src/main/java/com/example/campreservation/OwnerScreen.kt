@@ -51,6 +51,7 @@ import kotlinx.coroutines.launch
  *                 when [editing] is set, changes an existing one (US 02.01.03).
  *  LOTTERIES    - the lotteries of one campsite, with a manual "end registration and draw" button.
  *  LOTTERY_FORM - publishes a lottery (winners, waitlist capacity, extra campsites).
+ *  From campsite details, the owner can view currently booked nights (US 02.06.01).
  * The owner is "logged in" by device id, the same way entrants are.
  */
 
@@ -99,7 +100,7 @@ class OwnerScreen(
     private var pinLat by mutableStateOf<Double?>(null)         // map pin on the register form
     private var pinLng by mutableStateOf<Double?>(null)
     private var selected by mutableStateOf<Campsite?>(null)     // campsite opened from "My campsites"
-    private var calendarFor by mutableStateOf<Campsite?>(null)  // campsite whose calendar is open
+    private var bookingsFor by mutableStateOf<Campsite?>(null)
 
     // the campsite being edited, or null when the form is registering a new one
     private var editing by mutableStateOf<Campsite?>(null)
@@ -458,18 +459,11 @@ class OwnerScreen(
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }
-        /*
-        val calendarCamp = calendarFor
-        if (calendarCamp != null) {
-            CalendarView(
-                campsite = calendarCamp, isOwner = true,
-                reservations = reservations, campsites = campsites,
-                // back to "My campsites" and reload, so the new open dates are used next time
-                onBack = { calendarFor = null; selected = null; loadCampsites() }
-            )
+        val bookings = bookingsFor
+        if (bookings != null) {
+            BookedDatesView(bookings, reservations, onBack = { bookingsFor = null })
             return
         }
-        */
 
         val open = selected
         if (open != null) {
@@ -481,7 +475,7 @@ class OwnerScreen(
                 onManageLottery = { selected = null; openLotteries(open) },
                 onRemoveCampsite = { selected = null; confirmingDeleteCampsite = open },
                 onBack = { selected = null },
-                onViewCalendar = { calendarFor = open }
+                onViewCalendar = { bookingsFor = open }
             )
             return
         }
