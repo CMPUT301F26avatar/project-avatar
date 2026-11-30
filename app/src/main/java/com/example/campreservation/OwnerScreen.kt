@@ -35,6 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Everything a campsite owner sees:
@@ -52,10 +55,11 @@ class OwnerScreen(
     private val profiles: ProfileRepository,
     private val campsites: CampsiteRepository,
     private val images: ImageRepository = ImageRepository(),
-    private val ratingSystem: RatingSystem = RatingSystem()
+    private val ratingSystem: RatingSystem = RatingSystem(),
+    private val lotteryRepo: LotteryRepository = LotteryRepository()
 ) : Screen() {
 
-    private enum class Page { PROFILE, HOME, REGISTER }
+    private enum class Page { PROFILE, HOME, REGISTER, LOTTERIES, LOTTERY_FORM }
 
     override val role = UserRole.OWNER
 
@@ -90,6 +94,13 @@ class OwnerScreen(
     private var editing by mutableStateOf<Campsite?>(null)
 
     private var averages by mutableStateOf<Map<String, Double>>(emptyMap())   // campsiteId -> average
+    // lotteries of one campsite
+    private val scope = CoroutineScope(Dispatchers.Main)   // LotteryRepository uses suspend functions
+    private var lotteryCampsite by mutableStateOf<Campsite?>(null)
+    private var lotteries by mutableStateOf<List<Lottery>>(emptyList())
+    private var lotteryStart by mutableStateOf("")
+    private var lotteryEnd by mutableStateOf("")
+    private var lotteryWinners by mutableStateOf("1")
 
     override fun refresh() {
         load()
@@ -279,6 +290,52 @@ class OwnerScreen(
         }
     }
 
+    // ---------- lotteries ----------
+
+    private fun openLotteries(camp: Campsite) {
+        lotteryCampsite = camp
+        lotteries = emptyList()
+        message = null
+        page = Page.LOTTERIES
+        loadLotteries()
+    }
+
+    private fun loadLotteries() {
+        val camp = lotteryCampsite ?: return
+        scope.launch {
+            try {
+                lotteries = lotteryRepo.listings(camp.campsiteId)
+            } catch (e: Exception) {
+                message = "Could not load lotteries: ${e.message}"
+            }
+        }
+    }
+
+    /** Validates through Lottery.create, then publishes. The repository checks that you own the campsite. */
+    private fun createLottery() {
+        val camp = lotteryCampsite ?: return
+        val winners = lotteryWinners.trim().toIntOrNull() ?: run {
+            message = "Winners must be a whole number"; return
+        }
+        val lottery = try {
+            Lottery.create(lotteryRepo.newId(camp.campsiteId), lotteryStart.trim(), lotteryEnd.trim(), winners)
+        } catch (e: IllegalArgumentException) {
+            message = e.message
+            return
+        }
+        scope.launch {
+            try {
+                lotteryRepo.publish(camp.campsiteId, ownerId, lottery)
+                message = "Lottery published"
+                lotteryStart = ""; lotteryEnd = ""; lotteryWinners = "1"
+                page = Page.LOTTERIES
+                loadLotteries()
+            } catch (e: Exception) {
+                message = e.message
+            }
+        }
+    }
+
     // ---------- UI ----------
 
     @Composable
@@ -296,6 +353,8 @@ class OwnerScreen(
                 loading -> CircularProgressIndicator()
                 page == Page.PROFILE -> ProfileSection()
                 page == Page.HOME -> HomeSection()
+                page == Page.LOTTERIES -> LotteriesSection()
+                page == Page.LOTTERY_FORM -> LotteryFormSection()
                 else -> RegisterSection()
             }
 
@@ -341,6 +400,9 @@ class OwnerScreen(
                     Text(camp.location)
                     Text("Up to ${camp.maxOccupancy} guests - $${camp.pricePerNight} per night")
                     Text(averages[camp.campsiteId]?.let { "Rating: %.1f / 5".format(it) } ?: "No ratings yet")
+                    OutlinedButton(
+                        onClick = { openLotteries(camp) }
+                    ) { Text("Lotteries") }
                 }
             }
         }
@@ -360,7 +422,10 @@ class OwnerScreen(
             Text("Receive notifications", modifier = Modifier.weight(1f))
             Switch(checked = notificationsOn, onCheckedChange = { notificationsOn = it })
         }
-        Button(onClick = { saveProfile() }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+        Button(
+            onClick = { saveProfile() },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Save") }
 
         if (profileExists) {
             OutlinedButton(
@@ -413,6 +478,42 @@ class OwnerScreen(
         }
         OutlinedButton(
             onClick = { message = null; clearCampsiteForm(); page = Page.HOME },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Cancel") }
+    }
+
+    @Composable
+    private fun LotteriesSection() {
+        Text("Lotteries: ${lotteryCampsite?.campName ?: ""}", style = MaterialTheme.typography.headlineMedium)
+        Button(
+            onClick = { message = null; page = Page.LOTTERY_FORM },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("New lottery") }
+        if (lotteries.isEmpty()) Text("No lotteries for this campsite yet")
+        lotteries.forEach { l ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("${l.bookingStart} to ${l.bookingEnd}", style = MaterialTheme.typography.titleMedium)
+                    Text("${l.winnerCount} winner(s)")
+                    Text(if (l.drawn) "Drawn" else "Waiting for the draw")
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { message = null; page = Page.HOME },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Back") }
+    }
+
+    @Composable
+    private fun LotteryFormSection() {
+        Text("New lottery", style = MaterialTheme.typography.headlineMedium)
+        Field("Booking start (YYYY-MM-DD)", lotteryStart) { lotteryStart = it }
+        Field("Booking end (YYYY-MM-DD)", lotteryEnd) { lotteryEnd = it }
+        Field("Number of winners", lotteryWinners, KeyboardType.Number) { lotteryWinners = it }
+        Button(onClick = { createLottery() }, modifier = Modifier.fillMaxWidth()) { Text("Publish lottery") }
+        OutlinedButton(
+            onClick = { message = null; page = Page.LOTTERIES },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Cancel") }
     }
