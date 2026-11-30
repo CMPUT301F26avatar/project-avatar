@@ -1,538 +1,231 @@
+/*
+ * CampsiteOwner.kt
+ *
+ * Purpose: the MODEL for the campsite owner side (CRC card: CampsiteOwner). It stores the owner's state
+ * (campsites, the selected campsite, form errors), enforces the business rules, saves through the
+ * repository, and notifies its registered views after every change.
+ *
+ * MVC roles
+ *  - Model: what data is stored, what rules protect it, which methods change it, who notifies the views.
+ *  - It never touches Android UI types, never knows which view is showing it, and never knows the controller.
+ *
+ * Collaborators: Campsite, CampsiteRepository.
+ * Lotteries, reservations and the waiting list come back later (they need their own classes first).
+ */
 package com.example.campreservation
 
-import android.content.Context
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
+import com.example.campreservation.model.Owner
+import com.example.campreservation.Campsite
+import com.example.campreservation.CampsiteRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Everything a campsite owner sees:
- *  PROFILE  - sign-up / edit profile / delete profile (same profile data as entrants, role = OWNER)
- *  HOME     - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01).
- *             Tapping a campsite opens it for editing.
- *  REGISTER - the campsite form. It registers a new campsite (US 02.01.01, 02.01.02) or,
- *             when [editing] is set, changes an existing one (US 02.01.03).
- * The owner is "logged in" by device id, the same way entrants are.
+ * A person or organization that lists campsites.
+ *
+ * Views register with [addListener] and are told to update after every change. Methods that save data are
+ * asynchronous: they return at once, change the state when the save succeeds, notify the views, and then
+ * call [onDone] with the outcome.
+ *
+ * @property ownerId device id of the owner
+ * @property displayName name shown to entrants
  */
-
-//git push
-class OwnerScreen(
-    private val ownerId: String,
-    private val profiles: ProfileRepository,
+class CampsiteOwner(
+    override val ownerId: String,
+    val displayName: String,
     private val campsites: CampsiteRepository,
-    private val images: ImageRepository = ImageRepository(),
-    private val ratingSystem: RatingSystem = RatingSystem(),
-    private val lotteryRepo: LotteryRepository = LotteryRepository()
-) : Screen() {
+    private val lotteryRepo: LotteryRepository = LotteryRepository(),
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main),
+) : Owner {
 
-    private enum class Page { PROFILE, HOME, REGISTER, LOTTERIES, LOTTERY_FORM }
+    // ---- observers --------------------------------------------------------------------------------------
 
-    override val role = UserRole.OWNER
+    private val listeners = mutableListOf<(CampsiteOwner) -> Unit>()
 
-    private var page by mutableStateOf(Page.PROFILE)
-    private var profile = Profile(deviceId = ownerId, role = UserRole.OWNER.name)
-    private var profileExists by mutableStateOf(false)
-    private var loading by mutableStateOf(true)
-    private var message by mutableStateOf<String?>(null)
-    private var confirmingDelete by mutableStateOf(false)
-
-    private var pickedPhoto by mutableStateOf<Uri?>(null)
-
-    // profile form
-    private var name by mutableStateOf("")
-    private var email by mutableStateOf("")
-    private var phone by mutableStateOf("")
-    private var notificationsOn by mutableStateOf(true)
-
-    // campsite form
-    private var campName by mutableStateOf("")
-    private var location by mutableStateOf("")
-    private var descr by mutableStateOf("")
-    private var occupancy by mutableStateOf("")
-    private var price by mutableStateOf("")
-    private var rules by mutableStateOf("")
-    private var cancellation by mutableStateOf("")
-    private var tags by mutableStateOf("")
-
-    private var myCampsites by mutableStateOf<List<Campsite>>(emptyList())
-
-    // the campsite being edited, or null when the form is registering a new one
-    private var editing by mutableStateOf<Campsite?>(null)
-
-    private var averages by mutableStateOf<Map<String, Double>>(emptyMap())   // campsiteId -> average
-    // lotteries of one campsite
-    private val scope = CoroutineScope(Dispatchers.Main)   // LotteryRepository uses suspend functions
-    private var lotteryCampsite by mutableStateOf<Campsite?>(null)
-    private var lotteries by mutableStateOf<List<Lottery>>(emptyList())
-    private var lotteryStart by mutableStateOf("")
-    private var lotteryEnd by mutableStateOf("")
-    private var lotteryWinners by mutableStateOf("1")
-
-    override fun refresh() {
-        load()
+    /** Registers a view; it is called after every change to this model. */
+    fun addListener(listener: (CampsiteOwner) -> Unit) {
+        listeners.add(listener)
     }
 
-    // ---------- loading ----------
-
-    private fun showProfile() {
-        name = profile.name
-        email = profile.email
-        phone = profile.phoneNumber
-        notificationsOn = profile.notificationsEnabled
+    /** Unregisters a view. Pass the same function you passed to [addListener]. */
+    fun removeListener(listener: (CampsiteOwner) -> Unit) {
+        listeners.remove(listener)
     }
 
-    private fun load() {
-        loading = true
-        profiles.findProfile(ownerId) { result ->
-            result
-                .onSuccess { found ->
-                    if (found != null) {
-                        profile = found
-                        profileExists = true
-                        page = Page.HOME
-                        loadCampsites()
-                    } else {
-                        profile = Profile(deviceId = ownerId, role = UserRole.OWNER.name)
-                        profileExists = false
-                        page = Page.PROFILE
-                    }
-                    showProfile()
-                }
-                .onFailure { message = "Could not load profile: ${it.message}" }
-            loading = false
-        }
+    private fun notifyViews(model: CampsiteOwner) {
+        listeners.toList().forEach { it(model) }
     }
 
-    private fun loadCampsites() {
+    // ---- state shown by the views -----------------------------------------------------------------------
+
+    private val _ownedCampsites = mutableListOf<Campsite>()
+
+    /** Read-only snapshot of this owner's campsites, sorted by name (US 02.03.01). */
+    val ownedCampsites: List<Campsite> get() = _ownedCampsites.toList()
+
+    /** The campsite opened on the overview screen (US 02.01.04), or null. */
+    var selectedCampsite: Campsite? = null
+        private set
+
+    /** Problems with the form the owner last submitted: field name to message. */
+    var errors: Map<String, String> = emptyMap()
+        private set
+
+    /** One-off message (success or unexpected failure) for the views to show. */
+    var message: String? = null
+        private set
+
+    /** The text inside the selected campsite's QR code (US 02.02.01). */
+    val selectedQrPayload: String?
+        get() = selectedCampsite?.let { "campreservation://campsite/${it.campsiteId}" }
+
+    // ---- loading ----------------------------------------------------------------------------------------
+
+    /** Loads this owner's campsites from the repository into [ownedCampsites]. */
+    override fun loadCampsites() {
         campsites.getByOwner(ownerId) { result ->
-            result
-                .onSuccess {
-                    myCampsites = it
-                    loadAverages(it)
-                }
-                .onFailure { message = "Could not load your campsites: ${it.message}" }
+            result.onSuccess { list ->
+                _ownedCampsites.clear()
+                _ownedCampsites.addAll(list.sortedBy { it.campName.lowercase() })
+                notifyViews(this)
+            }.onFailure { reportFailure(it) }
         }
     }
 
-    private fun loadAverages(list: List<Campsite>) {
-        list.forEach { camp ->
-            ratingSystem.load(camp.campsiteId) { result ->
-                result.onSuccess { ratings ->
-                    RatingSystem.average(ratings)?.let { averages = averages + (camp.campsiteId to it) }
-                }
-            }
+    // ---- campsites --------------------------------------------------------------------------------------
+
+    /**
+     * Registers a new campsite owned by this owner (US 02.01.01, 02.01.02).
+     * [draft] carries the form data; its id and owner are replaced here.
+     */
+    override fun registerCampsite(draft: Campsite, onDone: (Result<Campsite>) -> Unit) {
+        val problems = validate(draft)
+        if (problems.isNotEmpty()) return reject(problems, onDone)
+        val campsite = draft.copy(campsiteId = campsites.newId(), ownerId = ownerId)
+        campsites.save(campsite) { saved ->
+            saved.onSuccess {
+                _ownedCampsites.add(campsite)
+                _ownedCampsites.sortBy { it.campName.lowercase() }
+                succeed("Campsite saved")
+                onDone(Result.success(campsite))
+            }.onFailure { fail(it, onDone) }
         }
     }
 
-    // ---------- profile ----------
-
-    private fun validateProfile(): String? {
-        if (name.isBlank()) return "Name can not be left empty"
-        if (email.isBlank()) return "Email can not be left empty"
-        if (!email.trim().matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))) return "Enter a valid email address"
-        return null
-    }
-
-    private fun saveProfile() {
-        val problem = validateProfile()
-        if (problem != null) {
-            message = problem
-            return
-        }
-        runCatching { profile.updateInfo(name.trim(), email.trim(), phone.trim()) }
-            .onSuccess {
-                profile.notificationPreference(notificationsOn)
-                if (profile.role != UserRole.ADMIN.name) profile.role = UserRole.OWNER.name   // this is what makes the app open the owner screens next time
-                profiles.updateProfile(profile) { result ->
-                    result
-                        .onSuccess {
-                            profileExists = true
-                            message = null
-                            page = Page.HOME
-                            loadCampsites()
-                        }
-                        .onFailure { message = "Could not save profile: ${it.message}" }
-                }
-            }
-            .onFailure { message = it.message }
-    }
-
-    private fun deleteProfile() {
-        confirmingDelete = false
-        // Take the owner's listings down too, so entrants can't find campsites nobody manages
-        //campsites.getByOwner(ownerId) { result ->
-        //  result.onSuccess { list -> list.forEach { campsites.delete(it.campsiteId) {} } }
-        //}
-        profiles.removeProfile(profile) { result ->
-            result
-                .onSuccess { onChangeRole() }   // back to the role choice screen
-                .onFailure { message = "Could not delete profile: ${it.message}" }
+    /** Replaces the details of one of this owner's campsites (US 02.01.03). */
+    override fun updateCampsite(campsiteId: String, draft: Campsite, onDone: (Result<Campsite>) -> Unit) {
+        val existing = _ownedCampsites.firstOrNull { it.campsiteId == campsiteId }
+            ?: return fail(IllegalArgumentException("Campsite $campsiteId is not one of your campsites"), onDone)
+        val problems = validate(draft)
+        if (problems.isNotEmpty()) return reject(problems, onDone)
+        val updated = draft.copy(campsiteId = existing.campsiteId, ownerId = ownerId)
+        campsites.save(updated) { saved ->
+            saved.onSuccess {
+                _ownedCampsites[_ownedCampsites.indexOf(existing)] = updated
+                _ownedCampsites.sortBy { it.campName.lowercase() }
+                if (selectedCampsite?.campsiteId == campsiteId) selectedCampsite = updated
+                succeed("Campsite saved")
+                onDone(Result.success(updated))
+            }.onFailure { fail(it, onDone) }
         }
     }
 
-    // ---------- campsites ----------
-
-    /** Empties the form and leaves edit mode, so the next form opens as a new registration. */
-    private fun clearCampsiteForm() {
-        editing = null
-        pickedPhoto = null
-        campName = ""; location = ""; descr = ""; occupancy = ""
-        price = ""; rules = ""; cancellation = ""; tags = ""
+    /** Opens one campsite: sets [selectedCampsite] (US 02.01.04). */
+    fun selectCampsite(campsiteId: String, onDone: (Result<Campsite>) -> Unit = {}) {
+        val campsite = _ownedCampsites.firstOrNull { it.campsiteId == campsiteId }
+            ?: return fail(IllegalArgumentException("Campsite $campsiteId is not one of your campsites"), onDone)
+        selectedCampsite = campsite
+        notifyViews(this)
+        onDone(Result.success(campsite))
     }
 
-    /** Fills the form with [camp] and opens it in edit mode (US 02.01.03). */
-    private fun startEditing(camp: Campsite) {
-        clearCampsiteForm()
-        editing = camp
-        campName = camp.campName
-        location = camp.location
-        descr = camp.descr
-        occupancy = camp.maxOccupancy.toString()
-        price = camp.pricePerNight.toString()
-        rules = camp.rules
-        cancellation = camp.cancellationPolicy
-        tags = camp.tags.joinToString(", ")
+    // ---- messages and errors ----------------------------------------------------------------------------
+
+    /** Clears form errors, for example when the owner leaves a form. */
+    fun clearErrors() {
+        errors = emptyMap()
+        notifyViews(this)
+    }
+
+    /** Clears the one-off message once a view has shown it. */
+    fun clearMessage() {
         message = null
-        page = Page.REGISTER
+        notifyViews(this)
     }
 
-    /** Registers a new campsite, or saves changes to the one being edited. */
-    private fun saveCampsite(context: Context) {
-        // The form gives text, so check the numbers before building a Campsite
-        val maxGuests = occupancy.trim().toIntOrNull() ?: run {
-            message = "Max occupancy must be a whole number"; return
-        }
-        val nightly = price.trim().toDoubleOrNull() ?: run {
-            message = "Price must be a number like 65 or 65.50"; return
-        }
-        val tagList = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        val existing = editing
-        val photo = pickedPhoto   // remember the chosen photo before the form is cleared
+    // ---- helpers ----------------------------------------------------------------------------------------
 
-        // Editing copies the original, so the id, image and any fields this form doesn't show are kept
-        val campsite = existing?.copy(
-            campName = campName.trim(),
-            descr = descr.trim(),
-            location = location.trim(),
-            maxOccupancy = maxGuests,
-            pricePerNight = nightly,
-            rules = rules.trim(),
-            cancellationPolicy = cancellation.trim(),
-            tags = tagList
-        ) ?: Campsite(
-            ownerId = ownerId,
-            campName = campName.trim(),
-            descr = descr.trim(),
-            location = location.trim(),
-            maxOccupancy = maxGuests,
-            pricePerNight = nightly,
-            rules = rules.trim(),
-            cancellationPolicy = cancellation.trim(),
-            tags = tagList
-        )
-
-        // save() runs campsite.validationError() first (blank name, blank location, ...)
-        campsites.save(campsite) { result ->
-            result
-                .onSuccess {
-                    val verb = if (existing != null) "Saved" else "Registered"
-                    message = if (photo != null) "$verb \"${campsite.campName}\". Uploading photo..."
-                    else "$verb \"${campsite.campName}\""
-                    // the photo is uploaded after the save because the campsite's id has to exist first
-                    if (photo != null) uploadCampsitePhoto(context, campsite.campsiteId, photo)
-                    clearCampsiteForm()
-                    loadCampsites()
-                    page = Page.HOME
-                }
-                .onFailure { message = it.message }
-        }
+    private fun succeed(text: String) {
+        errors = emptyMap()
+        message = text
+        notifyViews(this)
     }
 
-    private fun uploadCampsitePhoto(context: Context, campsiteId: String, uri: Uri) {
-        images.upload(context, uri, ImageType.CAMPSITE, campsiteId, ownerId) { result ->
-            result
-                .onSuccess { image -> campsites.setImageUrl(campsiteId, image.url) { loadCampsites() } }
-                .onFailure { message = "Campsite saved, but the photo failed: ${it.message}" }
-        }
+    private fun reportFailure(e: Throwable) {
+        message = e.message ?: "Something went wrong"
+        notifyViews(this)
     }
 
-    // ---------- lotteries ----------
+    private fun <T> fail(e: Throwable, onDone: (Result<T>) -> Unit) {
+        reportFailure(e)
+        onDone(Result.failure(e))
+    }
 
-    private fun openLotteries(camp: Campsite) {
-        lotteryCampsite = camp
-        lotteries = emptyList()
+    /** Form problems: shown under their fields, and reported to the caller as a failure. */
+    private fun <T> reject(problems: Map<String, String>, onDone: (Result<T>) -> Unit) {
+        errors = problems
         message = null
-        page = Page.LOTTERIES
-        loadLotteries()
+        notifyViews(this)
+        onDone(Result.failure(IllegalArgumentException("Some fields need fixing")))
     }
 
-    private fun loadLotteries() {
-        val camp = lotteryCampsite ?: return
+    /** The business rules for a campsite. The keys match the field names the form screen shows errors on. */
+    private fun validate(c: Campsite): Map<String, String> = buildMap {
+        if (c.campName.isBlank()) put("name", "Name is required")
+        if (c.descr.isBlank()) put("description", "Describe the amenities")
+        if (c.maxOccupancy < 1) put("maxOccupancy", "Must be at least 1")
+        if (c.pricePerNight < 0) put("pricePerNight", "Cannot be negative")
+        if (c.location.isBlank()) put("location", "Location is required")
+    }
+    // ---- lotteries --------------------------------------------------------------------------------------
+
+    private var _lotteries: List<Lottery> = emptyList()
+
+    /** Lotteries of the selected campsite, sorted by booking start. */
+    val lotteries: List<Lottery> get() = _lotteries
+
+    /** Loads the lotteries of the selected campsite. Call after [selectCampsite]. */
+    fun loadLotteries() {
+        val campsite = selectedCampsite ?: return
         scope.launch {
             try {
-                lotteries = lotteryRepo.listings(camp.campsiteId)
-            } catch (e: Exception) {
-                message = "Could not load lotteries: ${e.message}"
-            }
+                _lotteries = lotteryRepo.listings(campsite.campsiteId)
+                notifyViews(this@CampsiteOwner)
+            } catch (e: Exception) { reportFailure(e) }
         }
     }
 
-    /** Validates through Lottery.create, then publishes. The repository checks that you own the campsite. */
-    private fun createLottery() {
-        val camp = lotteryCampsite ?: return
-        val winners = lotteryWinners.trim().toIntOrNull() ?: run {
-            message = "Winners must be a whole number"; return
-        }
-        val lottery = try {
-            Lottery.create(lotteryRepo.newId(camp.campsiteId), lotteryStart.trim(), lotteryEnd.trim(), winners)
-        } catch (e: IllegalArgumentException) {
-            message = e.message
-            return
-        }
-        scope.launch {
-            try {
-                lotteryRepo.publish(camp.campsiteId, ownerId, lottery)
-                message = "Lottery published"
-                lotteryStart = ""; lotteryEnd = ""; lotteryWinners = "1"
-                page = Page.LOTTERIES
-                loadLotteries()
-            } catch (e: Exception) {
-                message = e.message
-            }
-        }
-    }
-
-    // ---------- UI ----------
-
-    @Composable
-    override fun Content() {
-        LaunchedEffect(Unit) { load() }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when {
-                loading -> CircularProgressIndicator()
-                page == Page.PROFILE -> ProfileSection()
-                page == Page.HOME -> HomeSection()
-                page == Page.LOTTERIES -> LotteriesSection()
-                page == Page.LOTTERY_FORM -> LotteryFormSection()
-                else -> RegisterSection()
-            }
-
-            message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        }
-
-        if (confirmingDelete) {
-            AlertDialog(
-                onDismissRequest = { confirmingDelete = false },
-                title = { Text("Delete your profile?") },
-                text = { Text("This permanently deletes your profile and all of your campsite listings. This can't be undone.") },
-                confirmButton = { TextButton(onClick = { deleteProfile() }) { Text("Delete") } },
-                dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancel") } }
-            )
-        }
-    }
-
-    @Composable
-    private fun HomeSection() {
-        Text("Welcome, ${profile.name}", style = MaterialTheme.typography.headlineMedium)
-        Button(
-            onClick = { message = null; clearCampsiteForm(); page = Page.REGISTER },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Register a campsite") }
-        OutlinedButton(
-            onClick = { message = null; showProfile(); page = Page.PROFILE },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("My profile") }
-
-        Text("My campsites", style = MaterialTheme.typography.titleLarge)
-        if (myCampsites.isEmpty()) {
-            Text("You haven't registered any campsites yet")
-        } else {
-            Text("Tap a campsite to edit it", style = MaterialTheme.typography.bodySmall)
-        }
-        myCampsites.forEach { camp ->
-            Card(
-                onClick = { startEditing(camp) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(camp.campName, style = MaterialTheme.typography.titleMedium)
-                    Text(camp.location)
-                    Text("Up to ${camp.maxOccupancy} guests - $${camp.pricePerNight} per night")
-                    Text(averages[camp.campsiteId]?.let { "Rating: %.1f / 5".format(it) } ?: "No ratings yet")
-                    OutlinedButton(
-                        onClick = { openLotteries(camp) }
-                    ) { Text("Lotteries") }
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun ProfileSection() {
-        Text(
-            if (profileExists) "My Profile" else "Set up your owner profile",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Text("Device ID: $ownerId", style = MaterialTheme.typography.bodySmall)
-        Field("Name", name) { name = it }
-        Field("Email", email) { email = it }
-        Field("Phone number (optional)", phone) { phone = it }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Receive notifications", modifier = Modifier.weight(1f))
-            Switch(checked = notificationsOn, onCheckedChange = { notificationsOn = it })
-        }
-        Button(
-            onClick = { saveProfile() },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Save") }
-
-        if (profileExists) {
-            OutlinedButton(
-                onClick = { message = null; showProfile(); page = Page.HOME },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Cancel") }
-            OutlinedButton(
-                onClick = { confirmingDelete = true },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Delete profile") }
-        } else {
-            OutlinedButton(
-                onClick = { onChangeRole() },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Change role") }
-        }
-    }
-
-    @Composable
-    private fun RegisterSection() {
-        Text(
-            if (editing != null) "Edit campsite" else "Register a campsite",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Field("Campsite name", campName) { campName = it }
-        Field("Location (town or area)", location) { location = it }
-        Field("Description / amenities", descr, singleLine = false) { descr = it }
-        Field("Max occupancy", occupancy, KeyboardType.Number) { occupancy = it }
-        Field("Price per night ($)", price, KeyboardType.Decimal) { price = it }
-        Field("Rules", rules, singleLine = false) { rules = it }
-        Field("Cancellation policy", cancellation, singleLine = false) { cancellation = it }
-        Field("Tags (comma separated)", tags) { tags = it }
-
-        val context = LocalContext.current
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) pickedPhoto = uri
-        }
-        // Show the newly picked photo, or the campsite's current one while editing
-        val shownPhoto = pickedPhoto?.toString() ?: editing?.imageUrl
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            shownPhoto?.let { ShowImage(it, Modifier.size(72.dp)) }
-            OutlinedButton(
-                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                modifier = Modifier.padding(start = 12.dp)
-            ) { Text(if (shownPhoto == null) "Add photo (optional)" else "Change photo") }
-        }
-
-        Button(onClick = { saveCampsite(context) }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (editing != null) "Save changes" else "Publish")
-        }
-        OutlinedButton(
-            onClick = { message = null; clearCampsiteForm(); page = Page.HOME },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Cancel") }
-    }
-
-    @Composable
-    private fun LotteriesSection() {
-        Text("Lotteries: ${lotteryCampsite?.campName ?: ""}", style = MaterialTheme.typography.headlineMedium)
-        Button(
-            onClick = { message = null; page = Page.LOTTERY_FORM },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("New lottery") }
-        if (lotteries.isEmpty()) Text("No lotteries for this campsite yet")
-        lotteries.forEach { l ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text("${l.bookingStart} to ${l.bookingEnd}", style = MaterialTheme.typography.titleMedium)
-                    Text("${l.winnerCount} winner(s)")
-                    Text(if (l.drawn) "Drawn" else "Waiting for the draw")
-                }
-            }
-        }
-        OutlinedButton(
-            onClick = { message = null; page = Page.HOME },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Back") }
-    }
-
-    @Composable
-    private fun LotteryFormSection() {
-        Text("New lottery", style = MaterialTheme.typography.headlineMedium)
-        Field("Booking start (YYYY-MM-DD)", lotteryStart) { lotteryStart = it }
-        Field("Booking end (YYYY-MM-DD)", lotteryEnd) { lotteryEnd = it }
-        Field("Number of winners", lotteryWinners, KeyboardType.Number) { lotteryWinners = it }
-        Button(onClick = { createLottery() }, modifier = Modifier.fillMaxWidth()) { Text("Publish lottery") }
-        OutlinedButton(
-            onClick = { message = null; page = Page.LOTTERIES },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Cancel") }
-    }
-
-    @Composable
-    private fun Field(
-        label: String,
-        value: String,
-        keyboardType: KeyboardType = KeyboardType.Text,
-        singleLine: Boolean = true,
-        onChange: (String) -> Unit
+    /** Publishes a lottery for the selected campsite (US 02.04.01 to 02.04.07). Dates are YYYY-MM-DD. */
+    fun createLottery(
+        bookingStart: String, bookingEnd: String, winners: Int,
+        onDone: (Result<Lottery>) -> Unit = {}
     ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            label = { Text(label) },
-            singleLine = singleLine,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            modifier = Modifier.fillMaxWidth()
-        )
+        val campsite = selectedCampsite
+            ?: return fail(IllegalStateException("Open a campsite first"), onDone)
+        if (winners < 1) return reject(mapOf("winnerCount" to "Need at least 1 winner"), onDone)
+        val lottery = try {
+            Lottery.create(lotteryRepo.newId(campsite.campsiteId), bookingStart, bookingEnd, winners)
+        } catch (e: IllegalArgumentException) {
+            return reject(mapOf("dates" to (e.message ?: "Check the dates")), onDone)
+        }
+        scope.launch {
+            try {
+                lotteryRepo.publish(campsite.campsiteId, ownerId, lottery)
+                _lotteries = (_lotteries + lottery).sortedBy { it.bookingStart }
+                succeed("Lottery published")
+                onDone(Result.success(lottery))
+            } catch (e: Exception) { fail(e, onDone) }
+        }
     }
 }
