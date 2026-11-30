@@ -6,10 +6,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Unit tests for Location (map pin, US 02.01.02, and location filtering, US 01.12.01).
- * Runs on your computer, no phone or emulator needed.
- */
 class LocationTest {
 
     // Real places, so the distances can be checked against a map

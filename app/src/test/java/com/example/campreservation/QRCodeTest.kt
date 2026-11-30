@@ -4,10 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * Unit tests for QRCode (US 02.02.01 make a QR code, US 01.04.01 scan a QR code).
- * Runs on your computer, no phone or emulator needed.
- */
 class QRCodeTest {
 
     @Test
