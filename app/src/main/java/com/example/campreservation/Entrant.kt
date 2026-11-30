@@ -35,12 +35,34 @@ class Entrant (
     fun receiveMessage(message: Message) {
         messages.add(message)
     }
-    override fun scanQRCode(qrCode: QRCode): String? = qrCode.campsiteId
-
     override fun rateCampsite(rating: Rating, repository: RatingRepository) {
         repository.save(rating.copy(raterId = entrantId)){}
     }
     **/
+
+    override fun scanQRCode(scannedText: String?): String? {
+        // This must be the same start as in QRCode.getText()
+        val start = "campreservation://campsite/"
+
+        // Nothing was scanned (the user pressed Back)
+        if (scannedText == null) {
+            return null
+        }
+
+        // Not one of our codes
+        if (!scannedText.startsWith(start)) {
+            return null
+        }
+
+        // Everything after the start is the campsite id
+        val campsiteId = scannedText.substring(start.length)
+
+        if (campsiteId == "" || campsiteId.contains("/")) {
+            return null
+        }
+
+        return campsiteId
+    }
 
     override fun viewCampsite(
         campsiteId: String,

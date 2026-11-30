@@ -31,11 +31,14 @@ interface EntrantInterface {
     fun getMyReservations(
         repository: ReservationRepository,
         onResult: (Result<List<Reservation>>) -> Unit)
+
+    // Reads a scanned QR code's text and returns the campsite id in it, or null (US 01.12.01).
+    fun scanQRCode(scannedText: String?): String?
+
     /**
     fun joinWaitlist(waitList: WaitList): Boolean
     fun leaveWaitlist(waitList: WaitList): Boolean
     fun receiveNotification(notification: Notification)
-    fun scanQRCode(qrCode: QRCode): String?
     fun rateCampsite(rating: Rating, repository: RatingRepository)
     **/
 }
