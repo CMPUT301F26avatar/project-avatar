@@ -25,7 +25,7 @@ interface EntrantInterface {
         endDate: Long,
         guests: Int,
         repository: ReservationRepository,
-        onResult: (Result<Unit>) -> Unit
+        onResult: (Result<Reservation>) -> Unit
     )
 
     fun cancelReservation(

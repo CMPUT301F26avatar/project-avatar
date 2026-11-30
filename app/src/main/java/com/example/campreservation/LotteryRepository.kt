@@ -8,6 +8,7 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.Transaction
 import kotlinx.coroutines.tasks.await
@@ -238,13 +239,22 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
     suspend fun decline(campsiteId: String, lotteryId: String, entrantId: String) {
         val ref = listing(campsiteId, lotteryId)
         val entry = ref.collection("entrants").document(entrantId)
+        val result = drawResult(ref)
         db.runTransaction { transaction ->
             val snapshot = transaction.get(ref)
             val member = transaction.get(entry)
+            val drawn = transaction.get(result)
+            if (!member.exists()) return@runTransaction
             check(snapshot.getBoolean("drawn") == true && outcome(member) == LotteryOutcome.WON) {
                 "Only a winner can decline"
             }
-            if (member.getBoolean("declined") != true) transaction.update(entry, "declined", true)
+            snapshot.getLong("waitlistCount")?.let {
+            transaction.update(ref, "waitlistCount", maxOf(it - 1, 0L))
+            }
+            if (drawn.exists()) {
+                transaction.update(result, "winningEntrantIds", FieldValue.arrayRemove(entrantId))
+            }
+            transaction.delete(entry)
         }.await()
     }
 
@@ -354,6 +364,7 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
                 notificationId = id, recipientId = recipient,
                 title = title, body = body, type = type
             )
+            transaction.set(notification, item)
             if (senderId != null) transaction.set(lottery.collection("sentNotifications").document(id),
                 LotterySentNotification(senderId, item))
             true

@@ -57,7 +57,15 @@ class Entrant (
         repo.decline(campsiteId, lotteryId, entrantId)
     }
 
-    private fun startOfToday(): Long = Calendar.getInstance().apply {
+    suspend fun winnerOptions(hostCampsiteId: String, lotteryId: String, lotteries: LotteryRepository) =
+    lotteries.availableDates(hostCampsiteId, lotteryId, entrantId)
+
+    suspend fun chooseStay(
+        hostCampsiteId: String, lotteryId: String, campsiteId: String,
+        checkIn: String, checkOut: String, guests: Int, lotteries: LotteryRepository
+    ): Reservation = lotteries.selectStay(hostCampsiteId, lotteryId, entrantId, campsiteId, checkIn, checkOut, guests)
+
+    fun startOfToday(): Long = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
@@ -70,14 +78,14 @@ class Entrant (
         endDate: Long,
         guests: Int,
         repository: ReservationRepository,
-        onResult: (Result<Unit>) -> Unit){
+        onResult: (Result<Reservation>) -> Unit){
         
         when {
             startDate < startOfToday() -> return onResult(Result.failure(IllegalArgumentException("Check-in can not be in the past")))
             guests > campsite.maxOccupancy -> return onResult(Result. failure(IllegalArgumentException("This campsite holds at most ${campsite.maxOccupancy} guests")))
         }
         val reservation = Reservation.forCampsite(campsite, entrantId, startDate, endDate, guests)
-        repository.saveIfAvailable(reservation, onResult)
+        repository.saveIfAvailable(reservation) {onResult(it.map { reservation }) }
     }
 
     override fun cancelReservation(
