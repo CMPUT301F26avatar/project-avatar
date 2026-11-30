@@ -139,6 +139,23 @@ class ReservationRepository(
     }
 
 
+    /**
+     * Observes reservations for one campsite, including changes to their status.
+     *
+     * @param campsiteId ID of the campsite to observe.
+     * @param onChange Receives the current reservations or a listener failure.
+     * @return Registration to remove when observation ends.
+     */
+    fun listenToCampsiteReservations(
+        campsiteId: String,
+        onChange: (Result<List<Reservation>>) -> Unit
+    ): ListenerRegistration =
+        reservations.whereEqualTo("campsiteId", campsiteId).addSnapshotListener { snapshot, error ->
+            val result = if (error != null) Result.failure(error)
+            else runCatching { checkNotNull(snapshot).toObjects(Reservation::class.java) }
+            onChange(result)
+        }
+
     fun listenToEntrantReservations(
         deviceId: String,
         onChange: (List<Reservation>) -> Unit

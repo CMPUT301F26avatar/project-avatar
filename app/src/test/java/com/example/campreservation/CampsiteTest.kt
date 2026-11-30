@@ -17,7 +17,7 @@ class CampsiteTest {
 
     @Test fun matches_emptyQuery() = assertTrue(camp.matches(""))
     @Test fun matches_name_caseInsensitive() = assertTrue(camp.matches("LAKE"))
-    @Test fun matches_location() = assertTrue(camp.matches("banff"))
+    @Test fun matches_location() = assertTrue(camp.matches("", locationQuery = "banff"))
     @Test fun matches_tag() = assertTrue(camp.matches("hik"))
     @Test fun matches_noMatch() = assertFalse(camp.matches("desert"))
     @Test fun matches_tooManyGuests() = assertFalse(camp.matches("", guests = 7))
