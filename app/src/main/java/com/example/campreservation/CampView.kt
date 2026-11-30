@@ -23,7 +23,8 @@ fun CampView(
     onEditCampsite: () -> Unit,
     onManageLottery: () -> Unit,
     onRemoveCampsite: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    extra: @Composable ColumnScope.() -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -68,5 +69,7 @@ fun CampView(
         if (role == UserRole.ADMIN) {
             Button(onClick = onRemoveCampsite) { Text("Remove campsite") }
         }
+
+        extra()
     }
 }

@@ -11,7 +11,9 @@ data class Campsite ( val campsiteId: String = UUID.randomUUID().toString(), //e
     val rules: String = "",
     val cancellationPolicy: String = "",
     val tags: List<String> = emptyList(),
-    val imageUrl: String? = null        //url instead of image class/may change
+    val imageUrl: String? = null,       //url instead of image class/may change
+    val averageRating: Double = 0.0,
+    val ratingCount: Int = 0
     ) {
         // Used by the registration form before saving (US 02.01.01). Should be written into
         fun validationError(): String? = when {
