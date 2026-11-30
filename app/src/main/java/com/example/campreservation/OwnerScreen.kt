@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Everything a campsite owner sees:
@@ -55,10 +58,11 @@ class OwnerScreen(
     private val profiles: ProfileRepository,
     private val campsites: CampsiteRepository,
     private val images: ImageRepository = ImageRepository(),
-    private val ratingSystem: RatingSystem = RatingSystem()
+    private val ratingSystem: RatingSystem = RatingSystem(),
+    private val lotteryRepo: LotteryRepository = LotteryRepository()
 ) : Screen() {
 
-    private enum class Page { PROFILE, HOME, REGISTER }
+    private enum class Page { PROFILE, HOME, REGISTER, LOTTERIES, LOTTERY_FORM }
 
     override val role = UserRole.OWNER
 
@@ -93,8 +97,6 @@ class OwnerScreen(
     private var editing by mutableStateOf<Campsite?>(null)
 
     private var averages by mutableStateOf<Map<String, Double>>(emptyMap())   // campsiteId -> average
-<<<<<<< Updated upstream
-=======
 
     // lotteries of one campsite (LotteryRepository uses suspend functions, so they run in this scope)
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -107,9 +109,9 @@ class OwnerScreen(
     private var lotteryStart by mutableStateOf("")
     private var lotteryEnd by mutableStateOf("")
     private var lotteryWinners by mutableStateOf("1")
-    private var lotteryCapacity by mutableStateOf("")                       // blank = no limit
+    private var lotteryCapacity by mutableStateOf("")     // blank = no limit
     private var lotteryExtraCampsites by mutableStateOf<Set<String>>(emptySet())
->>>>>>> Stashed changes
+    private var winnerInfo by mutableStateOf<Map<String, Profile>>(emptyMap())   // entrantId -> profile
 
     override fun refresh() {
         load()
@@ -300,8 +302,6 @@ class OwnerScreen(
         }
     }
 
-<<<<<<< Updated upstream
-=======
     // ---------- lotteries ----------
 
     private fun openLotteries(camp: Campsite) {
@@ -321,7 +321,9 @@ class OwnerScreen(
                 lotteries = list
                 for (l in list.filter { it.drawn }) {
                     // winners are stored under the HOST campsite, which may not be the one opened
-                    winners = winners + (l.lotteryId to lotteryRepo.winners(l.hostCampsiteId, l.lotteryId))
+                    val ids = lotteryRepo.winners(l.hostCampsiteId, l.lotteryId)
+                    winners = winners + (l.lotteryId to ids)
+                    loadWinnerProfiles(ids)
                 }
             } catch (e: Exception) {
                 message = "Could not load lotteries: ${e.message}"
@@ -377,6 +379,7 @@ class OwnerScreen(
                 lotteryRepo.closeRegistration(l.hostCampsiteId, l.lotteryId, ownerId)
                 val won = lotteryRepo.draw(l.hostCampsiteId, l.lotteryId, ownerId)
                 winners = winners + (l.lotteryId to won)
+                loadWinnerProfiles(won)
                 message = if (won.isEmpty()) "Drawn, but nobody had entered" else "Drawn: ${won.size} winner(s) selected"
                 loadLotteries()
             } catch (e: Exception) {
@@ -397,7 +400,15 @@ class OwnerScreen(
         }
     }
 
->>>>>>> Stashed changes
+    /** Looks up each winner's profile so the owner sees a name and email instead of an id. */
+    private fun loadWinnerProfiles(ids: List<String>) {
+        ids.filter { it !in winnerInfo }.forEach { id ->
+            profiles.findProfile(id) { result ->
+                result.onSuccess { p -> if (p != null) winnerInfo = winnerInfo + (id to p) }
+            }
+        }
+    }
+
     // ---------- UI ----------
 
     @Composable
@@ -415,6 +426,8 @@ class OwnerScreen(
                 loading -> CircularProgressIndicator()
                 page == Page.PROFILE -> ProfileSection()
                 page == Page.HOME -> HomeSection()
+                page == Page.LOTTERIES -> LotteriesSection()
+                page == Page.LOTTERY_FORM -> LotteryFormSection()
                 else -> RegisterSection()
             }
 
@@ -471,10 +484,7 @@ class OwnerScreen(
                     Text(camp.location)
                     Text("Up to ${camp.maxOccupancy} guests - $${camp.pricePerNight} per night")
                     Text(averages[camp.campsiteId]?.let { "Rating: %.1f / 5".format(it) } ?: "No ratings yet")
-<<<<<<< Updated upstream
-=======
                     OutlinedButton(onClick = { openLotteries(camp) }) { Text("Lotteries") }
->>>>>>> Stashed changes
                 }
             }
         }
@@ -552,8 +562,6 @@ class OwnerScreen(
     }
 
     @Composable
-<<<<<<< Updated upstream
-=======
     private fun LotteriesSection() {
         val camp = lotteryCampsite
         Text("Lotteries: ${camp?.campName ?: ""}", style = MaterialTheme.typography.headlineMedium)
@@ -576,7 +584,15 @@ class OwnerScreen(
                     if (l.drawn) {
                         Text("Drawn")
                         val won = winners[l.lotteryId].orEmpty()
-                        Text(if (won.isEmpty()) "No winners" else "Winners: ${won.joinToString(", ")}")
+                        if (won.isEmpty()) {
+                            Text("No winners")
+                        } else {
+                            Text("Winners:", style = MaterialTheme.typography.titleSmall)
+                            won.forEach { id ->
+                                val p = winnerInfo[id]
+                                Text(if (p != null) "${p.name.ifBlank { "(no name)" }} - ${p.email}" else id)
+                            }
+                        }
                     } else if (l.hostCampsiteId == camp?.campsiteId) {
                         OutlinedButton(onClick = { confirmingDraw = l }) { Text("End registration and draw") }
                     } else {
@@ -625,7 +641,6 @@ class OwnerScreen(
     }
 
     @Composable
->>>>>>> Stashed changes
     private fun Field(
         label: String,
         value: String,
