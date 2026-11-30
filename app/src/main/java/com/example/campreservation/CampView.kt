@@ -1,3 +1,7 @@
+/*
+ * Displays campsite details, role-specific controls, and the promotional QR code for owners and administrators.
+ * The calendar control depends on the caller supplying a handler.
+ */
 package com.example.campreservation
 
 import androidx.compose.foundation.layout.*
@@ -17,8 +21,25 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 
+/** Identifies the role that determines which screens and campsite actions are offered. */
 enum class UserRole { ENTRANT, OWNER, ADMIN }
 
+/**
+ * Renders a campsite listing and delegates screen actions to the supplied callbacks.
+ *
+ * @param campsite Listing to display.
+ * @param role Role used to decide which actions are offered.
+ * @param lotteryActive Whether entrant waitlist controls should be shown.
+ * @param isOnWaitlist Whether the entrant is already on the waitlist.
+ * @param onJoinWaitlist Invoked when an entrant chooses to join.
+ * @param onLeaveWaitlist Invoked when an entrant chooses to leave.
+ * @param onEditCampsite Invoked when an owner chooses to edit the campsite.
+ * @param onManageLottery Invoked when an owner chooses to manage the lottery.
+ * @param onRemoveCampsite Invoked when an administrator chooses to remove the campsite.
+ * @param onBack Invoked when the user selects Back.
+ * @param onViewCalendar Invoked when the user selects the dates or bookings control.
+ * @param extra Additional role-specific content displayed below the shared listing.
+ */
 @Composable
 fun CampView(
     campsite: Campsite,
@@ -42,7 +63,6 @@ fun CampView(
     ) {
         OutlinedButton(onClick = onBack) { Text("Back") }
 
-        // TODO: show campsite.imageUrl here
         campsite.imageUrl?.let { PictureView(it, Modifier.fillMaxWidth().height(200.dp)) }
 
         Text(campsite.campName)

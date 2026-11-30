@@ -1,3 +1,7 @@
+/*
+ * Computes booked night ranges for one campsite using confirmed reservations.
+ * The booked dates currently use the device's time zone.
+ */
 package com.example.campreservation
 
 import java.text.SimpleDateFormat
@@ -5,6 +9,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+/**
+ * Tracks confirmed bookings for one campsite in memory and provides booked-night lookups.
+ *
+ * @constructor Creates a schedule from the supplied reservation snapshot.
+ * @param campsite Listing whose ID scopes the bookings.
+ * @param reservations Initial reservations. Only confirmed bookings for this campsite are kept.
+ */
 class AvailabilitySchedule(
     val campsite: Campsite,
     reservations: List<Reservation>
@@ -14,14 +25,18 @@ class AvailabilitySchedule(
         .filter { it.campsiteId == campsite.campsiteId && it.isActive() }
         .toMutableList()
 
-    // The confirmed reservations, earliest dates first
+    /**
+     * Lists the bookings currently blocking nights in the schedule.
+     *
+     * @return Confirmed reservations sorted by check-in time, earliest first.
+     */
     fun bookedReservations(): List<Reservation> = booked.sortedBy { it.startDate }
 
     /**
-     * Lists each confirmed stay's remaining booked nights, starting with the earliest.
+     * Lists each confirmed stay's remaining nights, ordered by check-in time.
      *
-     * @param now Time used to determine today's date in the same local calendar as booking night keys.
-     * @return Inclusive yyyyMMdd ranges. Checkout is excluded.
+     * @param now Reference time used to determine the current local date.
+     * @return Inclusive date ranges in yyyyMMdd format with checkout excluded.
      */
     fun currentBookedDateRanges(now: Long = System.currentTimeMillis()): List<ClosedRange<String>> {
         val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now))
@@ -38,7 +53,12 @@ class AvailabilitySchedule(
         return afterStart && beforeEnd
     }*/
 
-    // True if a confirmed reservation covers the night of [day]
+    /**
+     * Checks whether a confirmed reservation overlaps the 24-hour period beginning at [day].
+     *
+     * @param day Start of the night to check in epoch milliseconds.
+     * @return True when any tracked booking overlaps the night.
+     */
     fun isBooked(day: Long): Boolean {
         val nightStart = day
         val nightEnd = day + DAY_MS
@@ -63,22 +83,38 @@ class AvailabilitySchedule(
         return nights.all { isFreeOn(it) }
     }*/
 
-    // Blocks the reservation's dates (call after a reservation is confirmed)
+    /**
+     * Adds a confirmed reservation for this campsite to the in-memory schedule.
+     *
+     * @param reservation Booking to add. Other campsites' bookings and inactive bookings are ignored.
+     */
     fun block(reservation: Reservation) {
         if (reservation.campsiteId == campsite.campsiteId && reservation.isActive()) {
             booked.add(reservation)
         }
     }
 
-    // Unblocks a reservation's dates (call after it is cancelled or rejected)
+    /**
+     * Removes the tracked booking after it is cancelled or rejected.
+     *
+     * @param reservationId ID of the booking whose nights should be released in this schedule.
+     */
     fun unblock(reservationId: String) {
         booked.removeAll { it.reservationId == reservationId }
     }
 
+    /** Date helpers shared by campsite availability calculations. */
     companion object {
-        // Milliseconds in one day. 
+        /** Number of milliseconds in a 24-hour day. */
         const val DAY_MS = 24 * 60 * 60 * 1000L
 
+        /**
+         * Aligns the supplied times to UTC day boundaries and lists the nights in the stay.
+         *
+         * @param checkIn Start of the stay in epoch milliseconds.
+         * @param checkOut End of the stay in epoch milliseconds.
+         * @return Starts of the nights in the requested stay in epoch milliseconds, excluding the check-out day.
+         */
         fun nightsBetween(checkIn: Long, checkOut: Long): List<Long> {
             val nights = mutableListOf<Long>()
             var night = checkIn - (checkIn % DAY_MS)
@@ -98,12 +134,23 @@ class AvailabilitySchedule(
         ): List<Campsite> =
             campsites.filter { AvailabilitySchedule(it, allReservations).isFree(checkIn, checkOut) }
 */
+        /**
+         * Determines today's calendar date in the device's time zone.
+         *
+         * @return The start of that calendar date encoded as midnight UTC in epoch milliseconds.
+         */
         fun today(): Long {
             val now = System.currentTimeMillis()
             val local = now + TimeZone.getDefault().getOffset(now)
             return local - (local % DAY_MS)
         }
 
+        /**
+         * Formats a schedule day in the device's locale, interpreting the timestamp in UTC.
+         *
+         * @param day Day to format in epoch milliseconds.
+         * @return A date label with an abbreviated month, day, and year.
+         */
         fun formatDate(day: Long): String {
             val format = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
             format.timeZone = TimeZone.getTimeZone("UTC")

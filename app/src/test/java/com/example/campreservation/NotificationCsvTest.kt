@@ -1,8 +1,12 @@
+/*
+ * Tests the encoding of notification history into CSV for export.
+ */
 package com.example.campreservation
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+/** Covers date formatting, output fields, and CSV escaping. */
 class NotificationCsvTest {
 
     private fun csv(vararg n: Notification) = NotificationCsv.build(n.toList()) { "D" }

@@ -1,6 +1,6 @@
 /*
- * Stores shared campsite lotteries, coordinates draws, and delivers results to the in-app inbox.
- * A scheduler or screen must call the due-lottery entry point.
+ * Stores single and shared campsite lotteries, coordinates draws, and delivers results to the in-app inbox.
+ * Due draws run when an owner screen loads. Scheduled draws while the app is closed need a separate caller.
  */
 package com.example.campreservation
 
@@ -13,16 +13,33 @@ import com.google.firebase.firestore.Transaction
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
-/** Available night dates at a campsite the winner may book. */
+/**
+ * Represents available booking nights for one campsite in a lottery.
+ *
+ * @constructor Creates the availability summary for a site.
+ * @param campsiteId ID of the participating campsite.
+ * @param nights Available dates in YYYY-MM-DD format.
+ */
 data class LotteryAvailability(val campsiteId: String, val nights: List<String>)
 
-/** A notification delivered by an owner to someone on a lottery waitlist. */
+/**
+ * Records a waitlist notification sent by an owner through this repository.
+ *
+ * @constructor Creates a stored notification record.
+ * @param senderId Device ID of the owner who sent the notification.
+ * @param notification Notification delivered to the entrant.
+ */
 data class LotterySentNotification(
     val senderId: String = "",
     val notification: Notification = Notification()
 )
 
-/** Firestore storage for lottery terms, membership, draw outcomes, and winner options. */
+/**
+ * Persists lottery terms, shared ownership approvals, waitlist entries, and draw outcomes.
+ *
+ * @constructor Creates a repository for the supplied Firestore instance.
+ * @param db Firestore instance used to read and write lottery data.
+ */
 class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.getInstance()) {
     private fun campsite(id: String) = db.collection("campsites").document(id)
     private fun listing(hostId: String, lotteryId: String) =
@@ -32,11 +49,21 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
     private fun link(campsiteId: String, listing: DocumentReference) =
         campsite(campsiteId).collection("lotteryLinks").document(linkId(listing))
 
+    /**
+     * Allocates a lottery document ID without publishing a listing.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @return A generated lottery document ID.
+     */
     fun newId(campsiteId: String) = campsite(campsiteId).collection("lotteries").document().id
 
     /**
-     * Allows a participating campsite owner to approve the exact proposed lottery terms.
-     * The host can publish or update the shared listing after all other owners have approved.
+     * Records a participating owner's approval of the exact proposed lottery terms.
+     *
+     * @param hostCampsiteId ID of the campsite that hosts the lottery.
+     * @param campsiteId ID of the participating campsite whose owner is approving.
+     * @param ownerId Device ID checked against the participating campsite owner.
+     * @param lottery Proposed lottery terms to approve.
      */
     suspend fun approveCampsite(hostCampsiteId: String, campsiteId: String, ownerId: String, lottery: Lottery) {
         val terms = canonicalTerms(hostCampsiteId, lottery)
@@ -49,7 +76,13 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         }.await()
     }
 
-    /** Publishes one canonical lottery under the host campsite. */
+    /**
+     * Validates the terms and participating owners, then publishes the canonical lottery under its host campsite.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param ownerId Device ID checked against the host campsite owner.
+     * @param lottery Lottery terms to publish.
+     */
     suspend fun publish(campsiteId: String, ownerId: String, lottery: Lottery) {
         val terms = canonicalTerms(campsiteId, lottery)
         val ref = listing(campsiteId, terms.lotteryId)
@@ -63,7 +96,13 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         }.await()
     }
 
-    /** Updates lottery terms before registration closes. Existing entries are retained. */
+    /**
+     * Edits an undrawn lottery before its registration cutoff and retains existing entrants.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param ownerId Device ID checked against the host campsite owner.
+     * @param lottery Updated terms. Capacity must be at least the current enrollment.
+     */
     suspend fun update(campsiteId: String, ownerId: String, lottery: Lottery) {
         val terms = canonicalTerms(campsiteId, lottery)
         val ref = listing(campsiteId, terms.lotteryId)
@@ -95,7 +134,12 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         }.await()
     }
 
-    /** Lists local and shared lotteries. Use each result's host campsite ID for further calls. */
+    /**
+     * Loads hosted lotteries and lotteries shared with the selected campsite. Use each result's host campsite ID for subsequent calls.
+     *
+     * @param campsiteId ID of the campsite whose lotteries should be loaded.
+     * @return Listings sorted by booking start and lottery ID.
+     */
     suspend fun listings(campsiteId: String): List<Lottery> {
         val camp = campsite(campsiteId)
         val hosted = camp.collection("lotteries").get().await().documents
@@ -107,7 +151,14 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
             .sortedWith(compareBy(Lottery::bookingStart, Lottery::lotteryId))
     }
 
-    /** Draws once and delivers inbox results. A later call can retry delivery after a partial failure. */
+    /**
+     * Commits winner selection once and delivers inbox results. Repeating the call can retry unfinished delivery.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery to draw.
+     * @param ownerId Device ID checked against the host campsite owner.
+     * @return Device IDs of the selected winners.
+     */
     suspend fun draw(campsiteId: String, lotteryId: String, ownerId: String): List<String> {
         val ref = listing(campsiteId, lotteryId)
         val initial = ref.get(Source.SERVER).await()
@@ -131,7 +182,12 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         return deliverResults(ref, ownerId)
     }
 
-    /** Processes due lotteries and retries unfinished result delivery for this owner. */
+    /**
+     * Draws eligible lotteries for an owner and retries unfinished result delivery.
+     *
+     * @param ownerId Device ID of the owner whose hosted lotteries are processed.
+     * @return Lotteries processed by the call.
+     */
     suspend fun drawDueLotteries(ownerId: String): List<Lottery> {
         val camps = db.collection("campsites").whereEqualTo("ownerId", ownerId).get(Source.SERVER).await()
         val processed = mutableListOf<Lottery>()
@@ -148,10 +204,25 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         return processed
     }
 
+    /**
+     * Reads saved winner IDs for a completed draw.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery to look up.
+     * @return IDs of the selected winners, or an empty list before the draw.
+     */
     suspend fun winners(campsiteId: String, lotteryId: String): List<String> =
         winnerIds(listing(campsiteId, lotteryId).get().await())
 
-    /** Observes the entrant's stored result. Missing and pending entries yield null. */
+    /**
+     * Subscribes to one entrant's lottery entry.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @param lotteryId ID of the lottery to observe.
+     * @param entrantId ID of the entrant whose result should be observed.
+     * @param onChange Receives the outcome, null when missing or pending, or a listener failure.
+     * @return Registration to remove when observation ends.
+     */
     fun listenToOutcome(
         campsiteId: String, lotteryId: String, entrantId: String,
         onChange: (Result<LotteryOutcome?>) -> Unit
@@ -162,17 +233,41 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
                 else onChange(runCatching { snapshot?.let(::outcome) })
             }
 
+    /**
+     * Creates the waitlist wrapper for a lottery.
+     *
+     * @param campsiteId ID of the campsite holding the lottery.
+     * @param lotteryId ID of the lottery whose entries should be managed.
+     * @return A waitlist backed by the lottery's entrants subcollection.
+     */
     fun waitlist(campsiteId: String, lotteryId: String): Waitlist =
         Waitlist(db, lotteryDocument = listing(campsiteId, lotteryId))
 
-    /** Loads the waitlist for a participating owner. */
+    /**
+     * Loads a lottery's waitlist for a participating owner.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery whose entries should be loaded.
+     * @param ownerId Device ID checked against the participating campsite owners.
+     * @return Waitlist entries ordered by name and entrant ID.
+     */
     suspend fun waitlistEntries(campsiteId: String, lotteryId: String, ownerId: String): List<WaitlistEntry> {
         val ref = listing(campsiteId, lotteryId)
         requireParticipantOwner(ref, ownerId)
         return waitlist(campsiteId, lotteryId).entrants()
     }
 
-    /** Sends a message to current members who accept notifications. Reuse messageId to retry a send. */
+    /**
+     * Delivers a notification to current entrants who accept notifications.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery whose members should be notified.
+     * @param ownerId Device ID of a participating owner sending the notification.
+     * @param title Notification heading.
+     * @param body Notification text.
+     * @param messageId Broadcast identifier. Reuse it to retry without sending duplicates.
+     * @return Number of entrants for whom delivery succeeded, including prior deliveries of this message.
+     */
     suspend fun notifyWaitlist(
         campsiteId: String, lotteryId: String, ownerId: String, title: String, body: String,
         messageId: String = UUID.randomUUID().toString()
@@ -186,7 +281,14 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         }
     }
 
-    /** Lists delivered waitlist notifications sent by the specified owner for this lottery. */
+    /**
+     * Loads sent waitlist notifications recorded by this repository for one owner and lottery.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery whose history should be loaded.
+     * @param ownerId Device ID of the participating owner who sent the notifications.
+     * @return Delivered notifications, newest first.
+     */
     suspend fun sentNotifications(campsiteId: String, lotteryId: String, ownerId: String): List<LotterySentNotification> {
         val ref = listing(campsiteId, lotteryId)
         requireParticipantOwner(ref, ownerId)
@@ -194,7 +296,14 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
             .toObjects(LotterySentNotification::class.java).sortedByDescending { it.notification.timestamp }
     }
 
-    /** Returns currently free nights at each existing participating campsite for an eligible winner. */
+    /**
+     * Lists free nights at existing participating campsites for an eligible winner.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery whose dates should be checked.
+     * @param entrantId Device ID of the winner.
+     * @return Available booking dates grouped by participating campsite.
+     */
     suspend fun availableDates(campsiteId: String, lotteryId: String, entrantId: String): List<LotteryAvailability> {
         val lottery = winnerLottery(listing(campsiteId, lotteryId), entrantId)
         val now = System.currentTimeMillis()
@@ -204,7 +313,18 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
         }
     }
 
-    /** Validates a winner's chosen campsite and dates and returns a draft for reservation confirmation. */
+    /**
+     * Validates an eligible winner's selected campsite, dates, capacity, and availability.
+     *
+     * @param hostCampsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery that awarded the booking opportunity.
+     * @param entrantId Device ID of the winner.
+     * @param campsiteId ID of the participating campsite to book.
+     * @param checkIn First date of the stay in YYYY-MM-DD format.
+     * @param checkOut Checkout date in YYYY-MM-DD format.
+     * @param guests Number of guests.
+     * @return Reservation draft for the caller to confirm and save.
+     */
     suspend fun selectStay(
         hostCampsiteId: String, lotteryId: String, entrantId: String, campsiteId: String,
         checkIn: String, checkOut: String, guests: Int
@@ -234,7 +354,13 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
             .copy(totalPrice = nights * camp.pricePerNight)
     }
 
-    /** Records that a winner declined. A repeated decline is harmless. */
+    /**
+     * Records a winner's decision to decline. Repeating the operation is harmless.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery whose win is being declined.
+     * @param entrantId Device ID of the winner.
+     */
     suspend fun decline(campsiteId: String, lotteryId: String, entrantId: String) {
         val ref = listing(campsiteId, lotteryId)
         val entry = ref.collection("entrants").document(entrantId)
@@ -390,7 +516,13 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
     private fun stableId(vararg parts: String): String =
         UUID.nameUUIDFromBytes(parts.joinToString("\u0000").toByteArray(Charsets.UTF_8)).toString()
 
-    /** Ends registration now, so the draw is allowed. Only the host campsite's owner, and only before the draw. */
+    /**
+     * Allows the host owner to move the registration cutoff to the current time before drawing.
+     *
+     * @param campsiteId ID of the host campsite.
+     * @param lotteryId ID of the lottery whose registration is closing.
+     * @param ownerId Device ID checked against the host campsite owner.
+     */
     suspend fun closeRegistration(campsiteId: String, lotteryId: String, ownerId: String) {
         val camp = campsite(campsiteId)
         val ref = listing(campsiteId, lotteryId)

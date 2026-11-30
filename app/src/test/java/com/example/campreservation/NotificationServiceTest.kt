@@ -1,8 +1,12 @@
+/*
+ * Tests in-app notification delivery with an in-memory store and a stub profile lookup.
+ */
 package com.example.campreservation
 
 import org.junit.Assert.*
 import org.junit.Test
 
+/** In-memory store that captures notifications written by the service. */
 class FakeNotificationStore : NotificationStore {
     val added = mutableListOf<Notification>()
     override fun add(notification: Notification, onDone: (Result<Unit>) -> Unit) {
@@ -23,6 +27,7 @@ class FakeNotificationStore : NotificationStore {
     }
 }
 
+/** Covers single-recipient delivery, opt-outs, and owner broadcasts. */
 class NotificationServiceTest {
 
     private fun service(store: NotificationStore, lookup: Result<Profile?>) =

@@ -1,3 +1,6 @@
+/*
+ * Renders a standalone administrator view for notification and message logs.
+ */
 package com.example.campreservation
 
 import androidx.compose.foundation.layout.Arrangement
@@ -30,16 +33,21 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * US 03.08.01: the admin reviews a log of all notifications.
- * US 03.12.01: the admin reviews a log of messages (switch on "Owner messages only" for owner -> entrant).
+ * Shows both logs and can filter messages to those sent by owners.
+ *
+ * @constructor Creates the log view with its data sources.
+ * @param notifications Store used to load the notification log.
+ * @param messages Store used to load the message log.
  */
 class AdminLogsView(
     private val notifications: NotificationStore,
     private val messages: MessageStore
 ) : Screen() {
 
+    /** Administrator role represented by the screen. */
     override val role = UserRole.ADMIN
 
+    /** Callback invoked when the user leaves the log screen. */
     var onBack: () -> Unit = {}
 
     private var notificationLog by mutableStateOf<List<Notification>>(emptyList())
@@ -49,6 +57,7 @@ class AdminLogsView(
     private var showingMessages by mutableStateOf(false)
     private var ownerOnly by mutableStateOf(true)
 
+    /** Reloads both logs from their stores. */
     override fun refresh() {
         load()
     }
@@ -71,6 +80,7 @@ class AdminLogsView(
     private fun format(time: Long) =
         SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(time))
 
+    /** Renders the selected log, owner filter, and loading or error state. */
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }

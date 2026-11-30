@@ -1,3 +1,6 @@
+/*
+ * Applies the app's Material 3 color scheme and typography to Compose content.
+ */
 package com.example.campreservation.ui.theme
 
 import android.app.Activity
@@ -33,6 +36,13 @@ private val LightColorScheme = lightColorScheme(
     */
 )
 
+/**
+ * Wraps content in the app theme and uses dynamic colors on supported devices when enabled.
+ *
+ * @param darkTheme Whether to use the dark palette.
+ * @param dynamicColor Whether to prefer system-generated colors on Android 12 or later.
+ * @param content Composable content that receives the theme.
+ */
 @Composable
 fun CampReservationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

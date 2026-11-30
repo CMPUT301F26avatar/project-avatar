@@ -1,3 +1,6 @@
+/*
+ * Tests the location model's coordinate checks and distance calculations.
+ */
 package com.example.campreservation
 
 import org.junit.Assert.assertEquals
@@ -6,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Covers campsite coordinate conversion and distance and proximity behavior. */
 class LocationTest {
 
     // Real places, so the distances can be checked against a map

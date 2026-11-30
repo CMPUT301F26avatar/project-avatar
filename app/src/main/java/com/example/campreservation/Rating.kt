@@ -1,20 +1,19 @@
+/*
+ * Defines the rating and optional written review that entrants submit for a campsite.
+ */
 package com.example.campreservation
 
 /**
- * One entrant's rating of one campsite.
+ * Stores one entrant's rating of a campsite. [RatingSystem] uses the entrant ID as the
+ * Firestore document ID within that campsite, so a later submission replaces the earlier rating.
  *
- * Stored under campsites/{campsiteId}/ratings/{entrantId}. Using the entrant's id as the
- * document id means rating the same campsite twice overwrites the old rating, so nobody
- * can rate a campsite more than once.
- *
- * Defaults on every property let Firestore deserialize it.
- *
- * @property ratingId document id; equals [entrantId]
- * @property campsiteId the campsite being rated
- * @property entrantId device id of the person who rated
- * @property stars whole number from 1 to 5
- * @property comment optional text, at most [MAX_COMMENT] characters
- * @property createdAt time the rating was made, in milliseconds
+ * @constructor Creates a rating record with defaults for Firestore deserialization.
+ * @param ratingId Document ID, set to the entrant ID when submitted through [RatingSystem].
+ * @param campsiteId ID of the campsite being rated.
+ * @param entrantId Device ID of the entrant submitting the rating.
+ * @param stars Whole-number score from 1 to 5 for a valid rating.
+ * @param comment Optional text, limited to 500 characters by [RatingSystem].
+ * @param createdAt Submission time in epoch milliseconds.
  */
 data class Rating(
     val ratingId: String = "",

@@ -1,16 +1,6 @@
 /*
- * CampsiteOwner.kt
- *
- * Purpose: the MODEL for the campsite owner side (CRC card: CampsiteOwner). It stores the owner's state
- * (campsites, the selected campsite, form errors), enforces the business rules, saves through the
- * repository, and notifies its registered views after every change.
- *
- * MVC roles
- *  - Model: what data is stored, what rules protect it, which methods change it, who notifies the views.
- *  - It never touches Android UI types, never knows which view is showing it, and never knows the controller.
- *
- * Collaborators: Campsite, CampsiteRepository.
- * Lotteries, reservations and the waiting list come back later (they need their own classes first).
+ * Implements the owner model in the MVC flow and reports state changes to registered views.
+ * The primary owner screen has its own listing form. This model's lottery publishing flow belongs to OwnerView.
  */
 package com.example.campreservation
 
@@ -22,14 +12,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * A person or organization that lists campsites.
+ * Tracks an owner's listings, selected campsite, lotteries, and form feedback.
  *
- * Views register with [addListener] and are told to update after every change. Methods that save data are
- * asynchronous: they return at once, change the state when the save succeeds, notify the views, and then
- * call [onDone] with the outcome.
- *
- * @property ownerId device id of the owner
- * @property displayName name shown to entrants
+ * @constructor Creates an owner model with listing and lottery repositories.
+ * @param ownerId Device ID of the owner.
+ * @param displayName Name associated with the owner model.
+ * @param campsites Repository used to load and save listings.
+ * @param lotteryRepo Repository used to load and publish lotteries.
+ * @param scope Coroutine scope for lottery operations.
  */
 class CampsiteOwner(
     override val ownerId: String,
@@ -43,12 +33,20 @@ class CampsiteOwner(
 
     private val listeners = mutableListOf<(CampsiteOwner) -> Unit>()
 
-    /** Registers a view; it is called after every change to this model. */
+    /**
+     * Registers a callback for future model changes.
+     *
+     * @param listener Callback that receives this model when state changes.
+     */
     fun addListener(listener: (CampsiteOwner) -> Unit) {
         listeners.add(listener)
     }
 
-    /** Unregisters a view. Pass the same function you passed to [addListener]. */
+    /**
+     * Unregisters an existing change callback.
+     *
+     * @param listener The same function supplied to [addListener].
+     */
     fun removeListener(listener: (CampsiteOwner) -> Unit) {
         listeners.remove(listener)
     }
@@ -82,7 +80,7 @@ class CampsiteOwner(
 
     // ---- loading ----------------------------------------------------------------------------------------
 
-    /** Loads this owner's campsites from the repository into [ownedCampsites]. */
+    /** Loads the owner's listings, sorts them by name, and reports the result to listeners. */
     override fun loadCampsites() {
         campsites.getByOwner(ownerId) { result ->
             result.onSuccess { list ->
@@ -96,8 +94,10 @@ class CampsiteOwner(
     // ---- campsites --------------------------------------------------------------------------------------
 
     /**
-     * Registers a new campsite owned by this owner (US 02.01.01, 02.01.02).
-     * [draft] carries the form data; its id and owner are replaced here.
+     * Validates a draft and saves it with a generated ID and this owner's ID.
+     *
+     * @param draft Listing fields from the form.
+     * @param onDone Receives the saved listing or the failure.
      */
     override fun registerCampsite(draft: Campsite, onDone: (Result<Campsite>) -> Unit) {
         val problems = validate(draft)
@@ -113,7 +113,13 @@ class CampsiteOwner(
         }
     }
 
-    /** Replaces the details of one of this owner's campsites (US 02.01.03). */
+    /**
+     * Validates and saves updated details for a listing already loaded for this owner.
+     *
+     * @param campsiteId ID of the listing being edited.
+     * @param draft Replacement listing details.
+     * @param onDone Receives the updated listing or the failure.
+     */
     override fun updateCampsite(campsiteId: String, draft: Campsite, onDone: (Result<Campsite>) -> Unit) {
         val existing = _ownedCampsites.firstOrNull { it.campsiteId == campsiteId }
             ?: return fail(IllegalArgumentException("Campsite $campsiteId is not one of your campsites"), onDone)
@@ -131,7 +137,12 @@ class CampsiteOwner(
         }
     }
 
-    /** Opens one campsite: sets [selectedCampsite] (US 02.01.04). */
+    /**
+     * Selects a listing from this owner's loaded campsites.
+     *
+     * @param campsiteId ID of the listing to select.
+     * @param onDone Receives the selected listing or a failure if it is missing.
+     */
     fun selectCampsite(campsiteId: String, onDone: (Result<Campsite>) -> Unit = {}) {
         val campsite = _ownedCampsites.firstOrNull { it.campsiteId == campsiteId }
             ?: return fail(IllegalArgumentException("Campsite $campsiteId is not one of your campsites"), onDone)
@@ -142,13 +153,13 @@ class CampsiteOwner(
 
     // ---- messages and errors ----------------------------------------------------------------------------
 
-    /** Clears form errors, for example when the owner leaves a form. */
+    /** Clears the form errors and notifies listeners. */
     fun clearErrors() {
         errors = emptyMap()
         notifyViews(this)
     }
 
-    /** Clears the one-off message once a view has shown it. */
+    /** Clears the one-off status message and notifies listeners. */
     fun clearMessage() {
         message = null
         notifyViews(this)
@@ -195,7 +206,7 @@ class CampsiteOwner(
     /** Lotteries of the selected campsite, sorted by booking start. */
     val lotteries: List<Lottery> get() = _lotteries
 
-    /** Loads the lotteries of the selected campsite. Call after [selectCampsite]. */
+    /** Loads lotteries for the selected campsite and reports the result to listeners. */
     fun loadLotteries() {
         val campsite = selectedCampsite ?: return
         scope.launch {
@@ -206,7 +217,14 @@ class CampsiteOwner(
         }
     }
 
-    /** Publishes a lottery for the selected campsite (US 02.04.01 to 02.04.07). Dates are YYYY-MM-DD. */
+    /**
+     * Validates and publishes a lottery for the selected campsite.
+     *
+     * @param bookingStart First booking date in YYYY-MM-DD format.
+     * @param bookingEnd Last booking date in YYYY-MM-DD format.
+     * @param winners Number of winner slots.
+     * @param onDone Receives the published lottery or the failure.
+     */
     fun createLottery(
         bookingStart: String, bookingEnd: String, winners: Int,
         onDone: (Result<Lottery>) -> Unit = {}

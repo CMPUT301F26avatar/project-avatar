@@ -1,17 +1,28 @@
+/*
+ * Validates and sends messages. Successful sends can notify the recipient and clear the sender's older notifications for that chat.
+ */
 package com.example.campreservation
 
 /**
- * Sends messages between users (entrant <-> owner, US 01.14.01 and 02.12.01). After a message is
- * saved, the recipient is also sent a notification (skipped if they turned notifications off).
+ * Stores validated messages and optionally sends an in-app notification.
  *
- * Usage:  MessageService(MessageLog(), notificationService)
+ * @constructor Creates a service with a message store and an optional notifier.
+ * @param log Store used to persist messages.
+ * @param notifier Service used to clear chat notifications and alert the recipient.
  */
 class MessageService(
     private val log: MessageStore,
     private val notifier: NotificationService? = null
 ) {
 
-    /** Returns an error message to show the user, or null if the message is fine to send. */
+    /**
+     * Checks the sender, recipient, and message text.
+     *
+     * @param senderId Device ID of the sender.
+     * @param recipientId Device ID of the recipient.
+     * @param text Message body to validate.
+     * @return A validation message, or null when it is valid.
+     */
     fun validate(senderId: String, recipientId: String, text: String): String? {
         if (senderId.isBlank()) return "Sender is required"
         if (recipientId.isBlank()) return "Enter who the message is for"
@@ -20,6 +31,15 @@ class MessageService(
         return null
     }
 
+    /**
+     * Validates, trims, and stores a message. Self-messages skip notification delivery.
+     *
+     * @param senderId Device ID of the sender.
+     * @param recipientId Device ID of the recipient.
+     * @param text Message body.
+     * @param senderRole Stored role name of the sender.
+     * @param onResult Receives the stored message or a validation or write failure.
+     */
     fun send(
         senderId: String,
         recipientId: String,
@@ -55,6 +75,7 @@ class MessageService(
         log.add(message, callback)
     }
 
+    /** Validation limits shared by the message service. */
     companion object {
         const val MAX_LENGTH = 500
     }

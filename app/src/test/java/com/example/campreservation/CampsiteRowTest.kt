@@ -1,8 +1,12 @@
+/*
+ * Tests the projection from a campsite listing to an entrant search row.
+ */
 package com.example.campreservation
 
 import org.junit.Assert.*
 import org.junit.Test
 
+/** Checks the fields copied by [toRow]. */
 class CampsiteRowTest {
     @Test fun toRow_mapsFields() {
         val row = Campsite(
