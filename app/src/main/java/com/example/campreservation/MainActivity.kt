@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.campreservation.ui.theme.CampReservationTheme
 import com.example.campreservation.view.AdminView
+import com.example.campreservation.view.OwnerView
 
 //import com.example.campreservation.controller.OwnerController
 //import com.example.campreservation.view.OwnerView
@@ -41,13 +42,12 @@ class MainActivity : ComponentActivity() {
         val deviceId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
         val profiles = ProfileRepository()
         val campsites = CampsiteRepository()
-        val ratingSystem = RatingSystem()
 
         setContent {
             CampReservationTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     Box(modifier = Modifier.padding(innerPadding)) {
-                        AppRoot(deviceId, profiles, campsites, ratingSystem)
+                        AppRoot(deviceId, profiles, campsites)
                     }
                 }
             }
@@ -62,12 +62,7 @@ class MainActivity : ComponentActivity() {
  *  - saved profile      -> the screens for the role stored in that profile
  */
 @Composable
-fun AppRoot(
-    deviceId: String,
-    profiles: ProfileRepository,
-    campsites: CampsiteRepository,
-    ratingSystem: RatingSystem
-) {
+fun AppRoot(deviceId: String, profiles: ProfileRepository, campsites: CampsiteRepository) {
     var checking by remember { mutableStateOf(true) }
     var role by remember { mutableStateOf<UserRole?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -101,7 +96,7 @@ fun AppRoot(
         role == UserRole.ADMIN -> {
             val screen = remember {
                 val entrant = Entrant(entrantId = deviceId)
-                val entrantView = EntrantView(entrant, profiles, campsites, ratingSystem)
+                val entrantView = EntrantView(entrant, profiles, campsites)
                 val ownerScreen = OwnerScreen(deviceId, profiles, campsites)
 
                 val admin = Admin(
@@ -125,7 +120,7 @@ fun AppRoot(
         // ENTRANT
         else -> {
             val screen = remember {
-                EntrantView(Entrant(entrantId = deviceId), profiles, campsites, ratingSystem)
+                EntrantView(Entrant(entrantId = deviceId), profiles, campsites)
                     .also { it.onChangeRole = { role = null } }
             }
             screen.Content()
