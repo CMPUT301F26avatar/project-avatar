@@ -32,6 +32,7 @@ import com.example.campreservation.AppImage
 import com.example.campreservation.Message
 import com.example.campreservation.Notification
 import com.example.campreservation.Profile
+import com.example.campreservation.Rating
 import com.example.campreservation.Screen
 import com.example.campreservation.UserRole
 import java.text.SimpleDateFormat
@@ -54,7 +55,7 @@ class AdminView(
     private val ownerScreen: Screen
 ) : Screen() {
 
-    private enum class Page { HOME, CAMPSITES, PROFILES, IMAGES, NOTIFICATIONS, MESSAGES, AS_ENTRANT, AS_OWNER }
+    private enum class Page { HOME, CAMPSITES, PROFILES, IMAGES, NOTIFICATIONS, MESSAGES, AS_ENTRANT, AS_OWNER, RATINGS }
 
     /** A removal waiting for the admin to confirm. */
     private class Pending(val title: String, val text: String, val action: () -> Unit)
@@ -70,6 +71,10 @@ class AdminView(
     private var images by mutableStateOf<List<AppImage>>(emptyList())
     private var notificationLog by mutableStateOf<List<Notification>>(emptyList())   // US 03.08.01
     private var messageLog by mutableStateOf<List<Message>>(emptyList())             // US 03.12.01
+
+    // ratings and reviews of one campsite (US 03.09.01, 03.10.01)
+    private var ratingsCampsite by mutableStateOf<Campsite?>(null)
+    private var ratings by mutableStateOf<List<Rating>>(emptyList())
 
     init {
         // If the admin deletes their own profile from inside an embedded screen, go back to the role screen
@@ -91,6 +96,7 @@ class AdminView(
             Page.IMAGES -> loadImages()
             Page.NOTIFICATIONS -> loadNotifications()
             Page.MESSAGES -> loadMessages()
+            Page.RATINGS -> loadRatings()
             else -> {}   // profiles are a live list; HOME and the embedded screens load nothing here
         }
     }
@@ -111,6 +117,24 @@ class AdminView(
             result
                 .onSuccess { images = it }
                 .onFailure { message = "Could not load images: ${it.message}" }
+            loading = false
+        }
+    }
+
+    /** Opens the ratings and reviews of one campsite. */
+    private fun openRatings(camp: Campsite) {
+        ratingsCampsite = camp
+        ratings = emptyList()
+        open(Page.RATINGS)
+    }
+
+    private fun loadRatings() {
+        val camp = ratingsCampsite ?: return
+        loading = true
+        admin.browseRatings(camp.campsiteId) { result ->
+            result
+                .onSuccess { ratings = it }
+                .onFailure { message = "Could not load ratings: ${it.message}" }
             loading = false
         }
     }
@@ -161,6 +185,23 @@ class AdminView(
         }
     }
 
+    // US 03.09.01: remove a whole rating (stars and comment)
+    private fun removeRating(rating: Rating) {
+        admin.removeRating(rating) { result ->
+            result
+                .onSuccess { message = "Rating removed"; loadRatings() }
+                .onFailure { message = "Could not remove rating: ${it.message}" }
+        }
+    }
+
+    // US 03.10.01: remove only the written review (the comment)
+    private fun removeReview(rating: Rating) {
+        admin.removeReview(rating) { result ->
+            result
+                .onSuccess { message = "Review removed"; loadRatings() }
+                .onFailure { message = "Could not remove review: ${it.message}" }
+        }
+    }
     private fun removeImage(image: AppImage) {
         admin.removeImage(image) { result ->
             result
@@ -210,6 +251,7 @@ class AdminView(
                     Page.IMAGES -> ImagesSection()
                     Page.NOTIFICATIONS -> NotificationLogSection()
                     Page.MESSAGES -> MessageLogSection()
+                    Page.RATINGS -> RatingsSection()
                     else -> {}
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -268,6 +310,7 @@ class AdminView(
                                 "The listing disappears for everyone. This can't be undone."
                             ) { removeCampsite(camp) }
                         }) { Text("Remove campsite") }
+                        OutlinedButton(onClick = { openRatings(camp) }) { Text("Ratings & reviews") }
                     }
                 }
             }
@@ -345,6 +388,60 @@ class AdminView(
                                 removeImage(img)
                             }
                         }) { Text("Remove image") }
+                    }
+                }
+            }
+        }
+    }
+
+    /** The ratings and reviews of one campsite, each with Remove buttons (US 03.09.01, 03.10.01). */
+    @Composable
+    private fun RatingsSection() {
+        val camp = ratingsCampsite
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(onClick = { open(Page.CAMPSITES) }) { Text("Back") }
+            Text("Ratings: ${camp?.campName ?: ""}", style = MaterialTheme.typography.headlineSmall)
+        }
+
+        // Look up each rater's profile by device id, so their name can be shown
+        val people = admin.browseProfiles().associateBy { it.deviceId }
+
+        if (loading) CircularProgressIndicator()
+        else if (ratings.isEmpty()) Text("No ratings for this campsite")
+
+        ratings.forEach { r ->
+            val rater = people[r.entrantId]
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("${r.stars} / 5 stars", style = MaterialTheme.typography.titleMedium)
+                    Text("By: " + (rater?.name?.ifBlank { "(no name)" } ?: "(profile no longer exists)"))
+                    Text(
+                        if (r.comment.isBlank()) "(no written review)" else "Review: \"${r.comment}\"",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+
+                    // US 03.09.01: remove the whole rating
+                    OutlinedButton(onClick = {
+                        ask(
+                            "Remove this rating?",
+                            "The ${r.stars}-star rating and its review are deleted, and the campsite's average is recalculated. This can't be undone."
+                        ) { removeRating(r) }
+                    }) { Text("Remove rating") }
+
+                    // US 03.10.01: remove only the written review (only shown if there is one)
+                    if (r.comment.isNotBlank()) {
+                        OutlinedButton(onClick = {
+                            ask(
+                                "Remove this review?",
+                                "The written review is deleted. The ${r.stars}-star rating stays. This can't be undone."
+                            ) { removeReview(r) }
+                        }) { Text("Remove review only") }
                     }
                 }
             }

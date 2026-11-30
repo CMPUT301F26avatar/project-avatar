@@ -35,6 +35,42 @@ class RatingSystem(
             .addOnFailureListener { onDone(Result.failure(it)) }
     }
 
+    // ---- admin moderation (US 03.09.01, 03.10.01) ----
+
+    /**
+     * Removes a whole rating, stars and comment (US 03.09.01).
+     * Then recalculates the campsite's average, so the removed stars no longer count.
+     */
+    fun remove(rating: Rating, onDone: (Result<Unit>) -> Unit) {
+        ratingDocument(rating).delete()
+            .addOnSuccessListener { updateAverage(rating.campsiteId, onDone) }
+            .addOnFailureListener { onDone(Result.failure(it)) }
+    }
+
+    /**
+     * Removes only the written review, the comment (US 03.10.01).
+     * The stars stay, so the campsite's average doesn't change.
+     */
+    fun removeReview(rating: Rating, onDone: (Result<Unit>) -> Unit) {
+        ratingDocument(rating).update("comment", "")
+            .addOnSuccessListener { onDone(Result.success(Unit)) }
+            .addOnFailureListener { onDone(Result.failure(it)) }
+    }
+
+    /** Reloads the campsite's remaining ratings and saves the new average and count. */
+    private fun updateAverage(campsiteId: String, onDone: (Result<Unit>) -> Unit) {
+        load(campsiteId) { result ->
+            result
+                .onSuccess { remaining -> saveAverage(campsiteId, remaining, onDone) }
+                .onFailure { onDone(Result.failure(it)) }
+        }
+    }
+
+    /** Where a rating is stored: campsites/{campsiteId}/ratings/{ratingId} (see Rating.kt). */
+    private fun ratingDocument(rating: Rating) =
+        Firebase.firestore.collection("campsites").document(rating.campsiteId)
+            .collection("ratings").document(rating.ratingId)
+
     companion object {
         const val MIN_STARS = 1
         const val MAX_STARS = 5
