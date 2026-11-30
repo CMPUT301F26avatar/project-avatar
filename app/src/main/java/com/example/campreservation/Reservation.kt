@@ -1,11 +1,16 @@
 package com.example.campreservation
 
+import com.google.firebase.firestore.Exclude
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.TimeUnit
+import kotlin.math.roundToLong
 
 data class Reservation(
     val reservationId: String = UUID.randomUUID().toString(),
     val campsiteId: String = "",
+    val campName: String = "",
     val ownerId: String = "",
     val deviceId: String = "",
     val startDate: Long = 0,
@@ -25,15 +30,35 @@ data class Reservation(
         else -> null
     }
 
-    fun isActive() = status == STATUS_CONFIRMED
-    fun isCancelled() = status == STATUS_CANCELLED
+    @Exclude fun isActive() = status == STATUS_CONFIRMED
+    @Exclude fun isCancelled() = status == STATUS_CANCELLED
     fun isOwnedBy(userId: String) = deviceId == userId
 
     fun overlaps(start: Long, end: Long): Boolean = startDate< end && start< endDate
 
+    fun nights(): Long = nightsBetween(startDate, endDate)
+
+    fun canCancel(now: Long = System.currentTimeMillis()): Boolean = isActive() && startDate > now
+
+    fun nightKeys(): List<String> {
+        val format = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val day = Calendar.getInstance().apply { timeInMillis = startDate }
+        val keys = mutableListOf<String>()
+        while (day.timeInMillis < endDate) {
+            keys.add(format.format(day.time))
+            day.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        return keys
+    }
+
     companion object {
         const val STATUS_CONFIRMED = "CONFIRMED"
         const val STATUS_CANCELLED = "CANCELLED"
+
+        private const val DAY_MS = 86_400_000.0
+
+        fun nightsBetween(start: Long, end: Long): Long = 
+            maxOf(((end - start) / DAY_MS).roundToLong(), 0L)
 
         fun forCampsite(
             campsite: Campsite,
@@ -42,15 +67,15 @@ data class Reservation(
             endDate: Long,
             guests: Int
         ):  Reservation {
-            val nights = maxOf(TimeUnit.MILLISECONDS.toDays(endDate - startDate), 0L)
             return Reservation(
                 campsiteId = campsite.campsiteId,
+                campName = campsite.campName,
                 ownerId = campsite.ownerId,
                 deviceId = deviceId,
                 startDate = startDate,
                 endDate = endDate,
                 guests = guests,
-                totalPrice = nights * campsite.pricePerNight
+                totalPrice = nightsBetween(startDate, endDate) * campsite.pricePerNight
             )
         }
     }
