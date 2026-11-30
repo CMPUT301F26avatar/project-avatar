@@ -1,3 +1,7 @@
+/*
+ * Persists campsite listings in Firestore and supports owner queries and entrant search.
+ * Search filters the full listing set on the device. Deletion does not propagate reservation or image cleanup failures.
+ */
 package com.example.campreservation
 
 
@@ -6,16 +10,12 @@ import com.google.firebase.firestore.ListenerRegistration
 
 
 /**
- * Handles saving, updating, deleting and retrieving Campsites from Firestore.
- * Matches the CampsiteRepository CRC card. Activities/Fragments call this class
- * and never talk to Firebase directly.
+ * Saves, retrieves, and observes documents in the Firestore campsites collection.
  *
- * Firestore layout:
- *   campsites (collection)
- *     {campsiteId} (document) -> fields of Campsite
- *
- * All calls are asynchronous: Firebase does the work in the background and
- * calls onResult when it finishes.
+ * @constructor Creates a campsite repository and its cleanup dependencies.
+ * @param db Firestore instance used for listings.
+ * @param imageRepo Repository used to remove campsite images.
+ * @param reservationRepo Repository used to remove reservations and night locks.
  */
 class CampsiteRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -24,10 +24,19 @@ class CampsiteRepository(
 ) {
     private val campsites = db.collection("campsites")
 
+    /**
+     * Allocates a campsite document ID without writing a listing.
+     *
+     * @return A generated document ID.
+     */
     fun newId(): String = campsites.document().id
 
-    /** Create OR update. Using campsiteId as the document id means saving
-     *  the same campsite twice overwrites it instead of duplicating it. */
+    /**
+     * Validates a listing and creates or replaces its document by ID.
+     *
+     * @param campsite Listing to write.
+     * @param onResult Receives the validation or write result.
+     */
     fun save(campsite: Campsite, onResult: (Result<Unit>) -> Unit) {
         val error = campsite.validationError()
         if (error != null) {
@@ -40,7 +49,12 @@ class CampsiteRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
-    /** One campsite by id (used by CampView). Returns null inside Result if not found. */
+    /**
+     * Loads one campsite listing.
+     *
+     * @param campsiteId Document ID to look up.
+     * @param onResult Receives the listing, null when missing, or a failure.
+     */
     fun getById(campsiteId: String, onResult: (Result<Campsite?>) -> Unit) {
         campsites.document(campsiteId).get()
             .addOnSuccessListener { doc ->
@@ -49,7 +63,11 @@ class CampsiteRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
-    /** Every campsite (admin browse, or the base list for search). */
+    /**
+     * Loads the current set of campsite listings.
+     *
+     * @param onResult Receives the listings or a load failure.
+     */
     fun getAll(onResult: (Result<List<Campsite>>) -> Unit) {
         campsites.get()
             .addOnSuccessListener { snap ->
@@ -58,7 +76,12 @@ class CampsiteRepository(
             .addOnFailureListener { onResult(Result.failure(it)) }
     }
 
-    /** Only this owner's campsites (OwnerView list, US 02.03.01). */
+    /**
+     * Loads the listings with the specified owner ID.
+     *
+     * @param ownerId Device ID of the owner.
+     * @param onResult Receives the matching listings or a load failure.
+     */
     fun getByOwner(ownerId: String, onResult: (Result<List<Campsite>>) -> Unit) {
         campsites.whereEqualTo("ownerId", ownerId).get()
             .addOnSuccessListener { snap ->
@@ -68,9 +91,11 @@ class CampsiteRepository(
     }
 
     /**
-     * Search and filter (US 01.01.01 - 01.01.03).
-     * Firestore can't do "contains" text search, so we load campsites and
-     * filter on the device with Campsite.matches(). Fine for a class project.
+     * Loads listings and filters them on the device with [Campsite.matches].
+     *
+     * @param query Search words.
+     * @param guests Requested number of guests, or null to skip capacity filtering.
+     * @param onResult Receives the matches or a load failure.
      */
     fun search(
         query: String,
@@ -82,7 +107,12 @@ class CampsiteRepository(
         }
     }
 
-    /** Delete (owner or admin) and campsite picture. */
+    /**
+     * Deletes a campsite document and then requests reservation and photo cleanup.
+     *
+     * @param campsiteId ID of the listing to remove.
+     * @param onResult Receives a listing deletion failure or success after the image cleanup callback.
+     */
     fun delete(campsiteId: String, onResult: (Result<Unit>) -> Unit) {
         campsites.document(campsiteId).delete()
             .addOnSuccessListener {
@@ -93,10 +123,11 @@ class CampsiteRepository(
     }
 
     /**
-     * Real-time updates ("real-time status updates" in the project description).
-     * onChange fires now and again whenever the data changes.
-     * Keep the returned registration and call .remove() in onDestroy/onStop
-     * so the listener doesn't leak.
+     * Subscribes to successful Firestore snapshots for an owner's campsite listings.
+     *
+     * @param ownerId Device ID of the owner to observe.
+     * @param onChange Receives the listings in each successful snapshot.
+     * @return Registration to remove when observation ends.
      */
     fun listenToOwnerCampsites(
         ownerId: String,
@@ -108,7 +139,13 @@ class CampsiteRepository(
                 onChange(snap.toObjects(Campsite::class.java))
             }
 
-    /** Sets or clears just the picture link, leaving every other field alone. */
+    /**
+     * Updates the campsite photo reference.
+     *
+     * @param campsiteId ID of the listing to update.
+     * @param url Image source, or null to clear the reference.
+     * @param onResult Receives the update result.
+     */
     fun setImageUrl(campsiteId: String, url: String?, onResult: (Result<Unit>) -> Unit = {}) {
         campsites.document(campsiteId).update("imageUrl", url)
             .addOnSuccessListener { onResult(Result.success(Unit)) }

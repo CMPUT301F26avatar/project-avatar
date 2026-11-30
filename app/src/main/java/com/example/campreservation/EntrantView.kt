@@ -1,3 +1,7 @@
+/*
+ * Renders entrant profile setup, search, campsite details, lottery participation, reservations, and the inbox.
+ * Shared lotteries use a host campsite, while the entrant details flow currently passes the viewed campsite ID to membership and outcome lookups.
+ */
 package com.example.campreservation
 
 import android.content.Context
@@ -55,10 +59,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 
-All Entrant user stories (US 01.01.01 = 01.14.01)
-**/
-
+/**
+ * Displays the entrant workflows and connects them to listing, reservation, lottery, rating, and inbox data.
+ *
+ * @constructor Creates the entrant screen with the model and its data sources.
+ * @param entrant Model of the current entrant.
+ * @param profiles Repository used for profiles and email lookup.
+ * @param campsites Repository used to load listings.
+ * @param images Repository used to store profile photos.
+ * @param reservationRepo Repository used to read and write reservations.
+ * @param lotteryRepo Repository used to load lotteries and waitlists.
+ * @param ratingSystem Service used for campsite ratings and reviews.
+ * @param notificationStore Store used for inbox notifications.
+ * @param messageStore Store used for inbox messages.
+ */
 class EntrantView(
     private val entrant: Entrant,
     private val profiles: ProfileRepository,
@@ -71,12 +85,15 @@ class EntrantView(
     private val messageStore: MessageStore = MessageLog()
 ) : Screen() {
 
+    /** Main pages for the entrant profile and campsite search. */
     private enum class Page { PROFILE, HOME, RESERVATIONS, INBOX, POLICY }
 
+    /** Entrant role used for this screen. */
     override val role = UserRole.ENTRANT
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val notifier = NotificationService(notificationStore, profiles::findProfile)
+    private val messageService = MessageService(messageStore, notifier)
     private val inboxView = InboxView(entrant.entrantId, notificationStore, messageStore, notifier)
 
     private var page by mutableStateOf(Page.PROFILE)
@@ -114,6 +131,7 @@ class EntrantView(
 
 
     private var reservationList by mutableStateOf<List<Reservation>>(emptyList())
+    /** Reloads profile state and, for a saved profile, the campsite list. */
     override fun refresh() {
         load()
     }
@@ -494,14 +512,14 @@ class EntrantView(
     // US 01.14.01 - Message owner about reservation
     private fun sendMessage(r: Reservation, text: String, onSent: () -> Unit) {
         if (text.isBlank()) { message = "Write a message first"; return }
-        messageStore.add(Message(senderId = entrant.entrantId, recipientId = r.ownerId, text = text.trim())){ result ->
-             result
-                .onSuccess { message = "Message sent to the owner"; onSent ()}
-                .onFailure { message = "Could not send the message: ${it.message}"}
+        messageService.send(entrant.entrantId, r.ownerId, text, UserRole.ENTRANT.name) { result ->
+            result
+                .onSuccess { message = "Message sent to the owner"; onSent() }
+                .onFailure { message = "Could not send the message: ${it.message}" }
         }
-
     }
 
+    /** Renders the active entrant page or the selected campsite details. */
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }
@@ -958,6 +976,17 @@ class EntrantView(
     }
 }
 
+/**
+ * Holds the listing fields displayed by an entrant search result.
+ *
+ * @constructor Creates a row for the campsite list.
+ * @param id ID of the campsite represented by the row.
+ * @param name Display name of the campsite.
+ * @param locationSummary Location label shown to entrants.
+ * @param maxOccupancy Maximum number of guests.
+ * @param averageRating Average rating or zero when unavailable.
+ * @param imageUrl Optional display source for the campsite photo.
+ */
 data class CampsiteRow(
     val id: String,
     val name: String,
@@ -967,6 +996,11 @@ data class CampsiteRow(
     val imageUrl: String? = null
 )
 
+/**
+ * Projects the listing and its stored average rating into a search result row.
+ *
+ * @return Search row containing the display fields for the campsite.
+ */
 fun Campsite.toRow() = CampsiteRow(
     id = campsiteId,
     name = campName,

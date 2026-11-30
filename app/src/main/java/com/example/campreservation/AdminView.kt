@@ -1,3 +1,6 @@
+/*
+ * Renders campsite, profile, image, and rating moderation, and lets administrators review notification and message logs.
+ */
 package com.example.campreservation.view
 
 import androidx.activity.compose.BackHandler
@@ -29,19 +32,23 @@ import androidx.compose.ui.unit.dp
 import com.example.campreservation.Admin
 import com.example.campreservation.Campsite
 import com.example.campreservation.AppImage
+import com.example.campreservation.Message
+import com.example.campreservation.Notification
 import com.example.campreservation.Profile
+import com.example.campreservation.Rating
 import com.example.campreservation.Screen
 import com.example.campreservation.UserRole
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * VIEW for the administrator (CRC: AdminView).
+ * Displays moderation lists, confirms removals, and delegates moderation actions to [Admin].
  *
- *  - Browse and remove campsites, profiles (owners included) and images (US 03.01 - 03.07)
- *  - Review the notification and message logs (US 03.08.01, 03.12.01)
- *  - Switch to "act as entrant" or "act as owner" with the admin's own profile (US 03.11.01). Those two
- *    modes simply show the existing EntrantView and OwnerView, built on the admin's entrant and owner sides.
- *
- * Every removal asks for confirmation first. The view only calls [Admin]; it never touches repositories.
+ * @constructor Creates the administrator view and connects callbacks from its embedded screens.
+ * @param admin Model used for moderation actions.
+ * @param entrantScreen Screen opened in entrant mode.
+ * @param ownerScreen Screen opened in owner mode.
  */
 class AdminView(
     private val admin: Admin,
@@ -49,11 +56,13 @@ class AdminView(
     private val ownerScreen: Screen
 ) : Screen() {
 
-    private enum class Page { HOME, CAMPSITES, PROFILES, IMAGES, NOTIFICATIONS, MESSAGES, AS_ENTRANT, AS_OWNER }
+    /** Sections available within the administrator view. */
+    private enum class Page { HOME, CAMPSITES, PROFILES, IMAGES, NOTIFICATIONS, MESSAGES, AS_ENTRANT, AS_OWNER, RATINGS }
 
     /** A removal waiting for the admin to confirm. */
     private class Pending(val title: String, val text: String, val action: () -> Unit)
 
+    /** Administrator role used for this screen. */
     override val role = UserRole.ADMIN
 
     private var page by mutableStateOf(Page.HOME)
@@ -63,7 +72,12 @@ class AdminView(
 
     private var campsites by mutableStateOf<List<Campsite>>(emptyList())
     private var images by mutableStateOf<List<AppImage>>(emptyList())
-    private var logLines by mutableStateOf<List<String>>(emptyList())
+    private var notificationLog by mutableStateOf<List<Notification>>(emptyList())   // US 03.08.01
+    private var messageLog by mutableStateOf<List<Message>>(emptyList())             // US 03.12.01
+
+    // ratings and reviews of one campsite (US 03.09.01, 03.10.01)
+    private var ratingsCampsite by mutableStateOf<Campsite?>(null)
+    private var ratings by mutableStateOf<List<Rating>>(emptyList())
 
     init {
         // If the admin deletes their own profile from inside an embedded screen, go back to the role screen
@@ -71,6 +85,7 @@ class AdminView(
         ownerScreen.onChangeRole = { this@AdminView.onChangeRole() }
     }
 
+    /** Reloads data for the currently selected moderation page when that page has a loader. */
     override fun refresh() {
         open(page)
     }
@@ -83,8 +98,9 @@ class AdminView(
         when (next) {
             Page.CAMPSITES -> loadCampsites()
             Page.IMAGES -> loadImages()
-            //Page.NOTIFICATIONS -> loadNotifications()
-            //Page.MESSAGES -> loadMessages()
+            Page.NOTIFICATIONS -> loadNotifications()
+            Page.MESSAGES -> loadMessages()
+            Page.RATINGS -> loadRatings()
             else -> {}   // profiles are a live list; HOME and the embedded screens load nothing here
         }
     }
@@ -109,28 +125,47 @@ class AdminView(
         }
     }
 
-    // The log entries are shown with toString(); make Notification and Message data classes so it prints their fields
-    /*private fun loadNotifications() {
+    /** Opens the ratings and reviews of one campsite. */
+    private fun openRatings(camp: Campsite) {
+        ratingsCampsite = camp
+        ratings = emptyList()
+        open(Page.RATINGS)
+    }
+
+    private fun loadRatings() {
+        val camp = ratingsCampsite ?: return
         loading = true
-        logLines = emptyList()
+        admin.browseRatings(camp.campsiteId) { result ->
+            result
+                .onSuccess { ratings = it }
+                .onFailure { message = "Could not load ratings: ${it.message}" }
+            loading = false
+        }
+    }
+
+    /** US 03.08.01 */
+    private fun loadNotifications() {
+        loading = true
+        notificationLog = emptyList()
         admin.reviewNotifications { result ->
             result
-                .onSuccess { list -> logLines = list.map { entry -> entry.toString() } }
+                .onSuccess { notificationLog = it }
                 .onFailure { message = "Could not load notifications: ${it.message}" }
             loading = false
         }
-    }*/
+    }
 
-    /*private fun loadMessages() {
+    /** US 03.12.01 */
+    private fun loadMessages() {
         loading = true
-        logLines = emptyList()
+        messageLog = emptyList()
         admin.reviewMessages { result ->
             result
-                .onSuccess { list -> logLines = list.map { entry -> entry.toString() } }
+                .onSuccess { messageLog = it }
                 .onFailure { message = "Could not load messages: ${it.message}" }
             loading = false
         }
-    }*/
+    }
 
     // ---------- removals (each runs only after the admin confirms) ----------
 
@@ -154,6 +189,23 @@ class AdminView(
         }
     }
 
+    // US 03.09.01: remove a whole rating (stars and comment)
+    private fun removeRating(rating: Rating) {
+        admin.removeRating(rating) { result ->
+            result
+                .onSuccess { message = "Rating removed"; loadRatings() }
+                .onFailure { message = "Could not remove rating: ${it.message}" }
+        }
+    }
+
+    // US 03.10.01: remove only the written review (the comment)
+    private fun removeReview(rating: Rating) {
+        admin.removeReview(rating) { result ->
+            result
+                .onSuccess { message = "Review removed"; loadRatings() }
+                .onFailure { message = "Could not remove review: ${it.message}" }
+        }
+    }
     private fun removeImage(image: AppImage) {
         admin.removeImage(image) { result ->
             result
@@ -162,8 +214,26 @@ class AdminView(
         }
     }
 
+    // ---------- helpers for the logs ----------
+
+    private fun format(time: Long) =
+        SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(time))
+
+    /** A name (or email, or the raw id) for a device id, using the live profile list. */
+    private fun who(people: Map<String, Profile>, id: String): String {
+        val p = people[id]
+        return when {
+            id.isBlank() -> "-"
+            p == null -> id
+            p.name.isNotBlank() -> p.name
+            p.email.isNotBlank() -> p.email
+            else -> id
+        }
+    }
+
     // ---------- UI ----------
 
+    /** Renders the active moderation page or embedded screen and any pending confirmation. */
     @Composable
     override fun Content() {
         BackHandler(enabled = page != Page.HOME) { open(Page.HOME) }
@@ -184,8 +254,9 @@ class AdminView(
                     Page.CAMPSITES -> CampsitesSection()
                     Page.PROFILES -> ProfilesSection()
                     Page.IMAGES -> ImagesSection()
-                    Page.NOTIFICATIONS -> LogSection("Notification log")
-                    Page.MESSAGES -> LogSection("Message log")
+                    Page.NOTIFICATIONS -> NotificationLogSection()
+                    Page.MESSAGES -> MessageLogSection()
+                    Page.RATINGS -> RatingsSection()
                     else -> {}
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -210,8 +281,8 @@ class AdminView(
         MenuButton("Browse campsites") { open(Page.CAMPSITES) }
         MenuButton("Browse profiles") { open(Page.PROFILES) }
         MenuButton("Browse images") { open(Page.IMAGES) }
-        //MenuButton("Notification log") { open(Page.NOTIFICATIONS) }
-        //MenuButton("Message log") { open(Page.MESSAGES) }
+        MenuButton("Notification log") { open(Page.NOTIFICATIONS) }
+        MenuButton("Message log") { open(Page.MESSAGES) }
 
         Text("Use the app myself", style = MaterialTheme.typography.titleMedium)
         MenuButton("Act as an entrant") { open(Page.AS_ENTRANT) }
@@ -244,6 +315,7 @@ class AdminView(
                                 "The listing disappears for everyone. This can't be undone."
                             ) { removeCampsite(camp) }
                         }) { Text("Remove campsite") }
+                        OutlinedButton(onClick = { openRatings(camp) }) { Text("Ratings & reviews") }
                     }
                 }
             }
@@ -327,15 +399,113 @@ class AdminView(
         }
     }
 
+    /** The ratings and reviews of one campsite, each with Remove buttons (US 03.09.01, 03.10.01). */
     @Composable
-    private fun LogSection(title: String) {
-        Header(title)
-        if (loading) CircularProgressIndicator()
-        else if (logLines.isEmpty()) Text("Nothing logged yet")
+    private fun RatingsSection() {
+        val camp = ratingsCampsite
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedButton(onClick = { open(Page.CAMPSITES) }) { Text("Back") }
+            Text("Ratings: ${camp?.campName ?: ""}", style = MaterialTheme.typography.headlineSmall)
+        }
 
-        logLines.forEach { line ->
+        // Look up each rater's profile by device id, so their name can be shown
+        val people = admin.browseProfiles().associateBy { it.deviceId }
+
+        if (loading) CircularProgressIndicator()
+        else if (ratings.isEmpty()) Text("No ratings for this campsite")
+
+        ratings.forEach { r ->
+            val rater = people[r.entrantId]
             Card(modifier = Modifier.fillMaxWidth()) {
-                Text(line, modifier = Modifier.padding(12.dp))
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("${r.stars} / 5 stars", style = MaterialTheme.typography.titleMedium)
+                    Text("By: " + (rater?.name?.ifBlank { "(no name)" } ?: "(profile no longer exists)"))
+                    Text(
+                        if (r.comment.isBlank()) "(no written review)" else "Review: \"${r.comment}\"",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+
+                    // US 03.09.01: remove the whole rating
+                    OutlinedButton(onClick = {
+                        ask(
+                            "Remove this rating?",
+                            "The ${r.stars}-star rating and its review are deleted, and the campsite's average is recalculated. This can't be undone."
+                        ) { removeRating(r) }
+                    }) { Text("Remove rating") }
+
+                    // US 03.10.01: remove only the written review (only shown if there is one)
+                    if (r.comment.isNotBlank()) {
+                        OutlinedButton(onClick = {
+                            ask(
+                                "Remove this review?",
+                                "The written review is deleted. The ${r.stars}-star rating stays. This can't be undone."
+                            ) { removeReview(r) }
+                        }) { Text("Remove review only") }
+                    }
+                }
+            }
+        }
+    }
+
+    /** US 03.08.01: every notification sent in the app (system, owner broadcasts, messages), newest first. */
+    @Composable
+    private fun NotificationLogSection() {
+        Header("Notification log")
+        val people = admin.browseProfiles().associateBy { it.deviceId }
+
+        if (loading) CircularProgressIndicator()
+        else if (notificationLog.isEmpty()) Text("Nothing logged yet")
+        else Text("${notificationLog.size} notification(s)", style = MaterialTheme.typography.bodySmall)
+
+        notificationLog.forEach { n ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(n.title.ifBlank { "(no title)" }, style = MaterialTheme.typography.titleMedium)
+                    Text(n.body)
+                    Text(
+                        "From: " + (if (n.senderId.isBlank()) "System" else who(people, n.senderId)),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("To: ${who(people, n.recipientId)}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${n.type} - ${format(n.timestamp)} - " + (if (n.read) "read" else "unread"),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+
+    /** US 03.12.01: every message between users, including owner-to-entrant messages, newest first. */
+    @Composable
+    private fun MessageLogSection() {
+        Header("Message log")
+        val people = admin.browseProfiles().associateBy { it.deviceId }
+
+        if (loading) CircularProgressIndicator()
+        else if (messageLog.isEmpty()) Text("Nothing logged yet")
+        else Text("${messageLog.size} message(s)", style = MaterialTheme.typography.bodySmall)
+
+        messageLog.forEach { m ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "From: ${who(people, m.senderId)}" + (if (m.senderRole.isNotBlank()) " (${m.senderRole})" else ""),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text("To: ${who(people, m.recipientId)}", style = MaterialTheme.typography.bodySmall)
+                    Text(m.text)
+                    Text(
+                        format(m.timestamp) + " - " + (if (m.read) "read" else "unread"),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }

@@ -1,8 +1,12 @@
+/*
+ * Tests the model's contact fields, photo reference, and notification preference.
+ */
 package com.example.campreservation
 
 import org.junit.Assert.*
 import org.junit.Test
 
+/** Exercises basic updates and validation in [Profile]. */
 class ProfileTest {
     @Test fun updateInfo_setsFields() {
         val p = Profile()

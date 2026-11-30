@@ -1,3 +1,6 @@
+/*
+ * Tests winner selection and draw timing with in-memory data.
+ */
 package com.example.campreservation
 
 import kotlin.random.Random
@@ -5,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
+/** Checks unique winners, underfilled lotteries, and invalid draw attempts. */
 class LotterySystemTest {
     private val lottery = Lottery(winnerCount = 2, registrationClosesAt = 100)
     private val entrants = listOf("a", "b", "a", "c", "d")

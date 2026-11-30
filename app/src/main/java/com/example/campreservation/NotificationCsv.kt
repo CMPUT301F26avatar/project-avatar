@@ -1,12 +1,22 @@
+/*
+ * Serializes inbox notifications as CSV for the app's export action.
+ */
 package com.example.campreservation
 
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Builds the downloadable CSV of notifications (US 01.05.02 and 01.07.02). */
+/** Builds a CSV containing the date, type, title, and message of each notification. */
 object NotificationCsv {
 
+    /**
+     * Formats notifications as CSV and escapes cells that contain commas, quotes, or line breaks.
+     *
+     * @param items Notifications to export, in output order.
+     * @param formatDate Function that converts each timestamp to a date label.
+     * @return CSV text with a header row.
+     */
     fun build(
         items: List<Notification>,
         formatDate: (Long) -> String = { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(it)) }

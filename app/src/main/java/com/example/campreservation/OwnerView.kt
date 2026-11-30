@@ -1,3 +1,7 @@
+/*
+ * Renders the MVC owner's listing and lottery publishing flow.
+ * The app root uses OwnerScreen for its primary owner route. This view has no draw action.
+ */
 package com.example.campreservation.view
 
 import androidx.compose.foundation.clickable
@@ -29,21 +33,38 @@ import com.example.campreservation.CampsiteOwner
 import com.example.campreservation.Lottery
 import com.example.campreservation.controller.OwnerController
 
+/**
+ * Presents the owner model's listings and lotteries through an internal navigation graph.
+ *
+ * @constructor Creates a view backed by an owner controller.
+ * @param controller Controller that handles view actions.
+ */
 class OwnerView(private val controller: OwnerController) {
 
+    /** Current list of the owner's campsite listings. */
     var campsites by mutableStateOf<List<Campsite>>(emptyList())
         private set
+    /** Current lotteries for the selected campsite. */
     var lotteries by mutableStateOf<List<Lottery>>(emptyList())
         private set
+    /** Campsite currently open for lottery management, if any. */
     var selectedCampsite by mutableStateOf<Campsite?>(null)
         private set
+    /** QR payload of the selected listing, if available. */
     var qrPayload by mutableStateOf<String?>(null)
         private set
+    /** Validation messages keyed by form field. */
     var errors by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+    /** One-off status message supplied by the model, if any. */
     var message by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * Copies changeable state from the owner model into the Compose view.
+     *
+     * @param model Owner model whose current state should be displayed.
+     */
     fun update(model: CampsiteOwner) {
         campsites = model.ownedCampsites
         lotteries = model.lotteries
@@ -53,6 +74,7 @@ class OwnerView(private val controller: OwnerController) {
         message = model.message
     }
 
+    /** Renders the listing overview, lottery list, and lottery publishing form. */
     @Composable
     fun Content() {
         val nav = rememberNavController()

@@ -1,3 +1,6 @@
+/*
+ * Exercises entrant profile and campsite search screens with mocked repositories.
+ */
 package com.example.campreservation
 
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
+/** Runs Compose UI tests for profile setup, deletion, search, and campsite detail navigation. */
 class EntrantViewTest {
 
     @get:Rule val rule = createComposeRule()
