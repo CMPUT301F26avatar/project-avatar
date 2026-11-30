@@ -603,10 +603,7 @@ class EntrantView(
                         ) { Text("Inbox") }
                     }
 
-                    OutlinedButton(
-                        onClick = { showingInbox = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Inbox") }
+
 
                     Text("Find a campsite", style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(

@@ -14,7 +14,6 @@ data class Campsite ( val campsiteId: String = UUID.randomUUID().toString(), //e
     val imageUrl: String? = null,       //url instead of image class/may change
     val averageRating: Double = 0.0,
     val ratingCount: Int = 0,
-    val imageUrl: String? = null,        //url instead of image class/may change
     val latitude: Double? = null,       // Location attributes
     val longitude: Double? = null,
     val availableFrom: Long = 0,
