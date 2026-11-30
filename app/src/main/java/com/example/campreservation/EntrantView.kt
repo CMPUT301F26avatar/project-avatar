@@ -71,8 +71,11 @@ class EntrantView(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val notifier = NotificationService(notificationStore, profiles::findProfile)
-    private val inboxView = InboxView(entrant.entrantId, notificationStore, messageStore, notifier)
-
+    private val inboxView = InboxView(
+        entrant.entrantId, notificationStore, messageStore, notifier,
+        findByEmail = profiles::findProfileByEmail
+    )
+    init { inboxView.onBack = { page = Page.HOME } }
     private var page by mutableStateOf(Page.PROFILE)
     private var profileExists by mutableStateOf(false)
     private var loading by mutableStateOf(true)
@@ -166,7 +169,7 @@ class EntrantView(
     **/
 
     private fun save() {
-        runCatching { entrant.profile.updateInfo(name.trim(), email.trim(), phone.trim()) }
+        runCatching { entrant.profile.updateInfo(name.trim(), email.trim().lowercase(), phone.trim()) }
             .onSuccess {
                 entrant.profile.notificationPreference(notificationsOn)
                 // an admin using the entrant screens keeps the ADMIN role
