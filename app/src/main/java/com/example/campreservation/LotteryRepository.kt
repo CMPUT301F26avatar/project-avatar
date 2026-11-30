@@ -354,6 +354,7 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
                 notificationId = id, recipientId = recipient,
                 title = title, body = body, type = type
             )
+            transaction.set(notification, item)
             if (senderId != null) transaction.set(lottery.collection("sentNotifications").document(id),
                 LotterySentNotification(senderId, item))
             true

@@ -29,10 +29,15 @@ import androidx.compose.ui.unit.dp
 import com.example.campreservation.Admin
 import com.example.campreservation.Campsite
 import com.example.campreservation.AppImage
+import com.example.campreservation.Message
+import com.example.campreservation.Notification
 import com.example.campreservation.Profile
 import com.example.campreservation.Rating
 import com.example.campreservation.Screen
 import com.example.campreservation.UserRole
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * VIEW for the administrator (CRC: AdminView).
@@ -64,7 +69,8 @@ class AdminView(
 
     private var campsites by mutableStateOf<List<Campsite>>(emptyList())
     private var images by mutableStateOf<List<AppImage>>(emptyList())
-    private var logLines by mutableStateOf<List<String>>(emptyList())
+    private var notificationLog by mutableStateOf<List<Notification>>(emptyList())   // US 03.08.01
+    private var messageLog by mutableStateOf<List<Message>>(emptyList())             // US 03.12.01
 
     // ratings and reviews of one campsite (US 03.09.01, 03.10.01)
     private var ratingsCampsite by mutableStateOf<Campsite?>(null)
@@ -88,9 +94,9 @@ class AdminView(
         when (next) {
             Page.CAMPSITES -> loadCampsites()
             Page.IMAGES -> loadImages()
+            Page.NOTIFICATIONS -> loadNotifications()
+            Page.MESSAGES -> loadMessages()
             Page.RATINGS -> loadRatings()
-            //Page.NOTIFICATIONS -> loadNotifications()
-            //Page.MESSAGES -> loadMessages()
             else -> {}   // profiles are a live list; HOME and the embedded screens load nothing here
         }
     }
@@ -133,28 +139,29 @@ class AdminView(
         }
     }
 
-    // The log entries are shown with toString(); make Notification and Message data classes so it prints their fields
-    /*private fun loadNotifications() {
+    /** US 03.08.01 */
+    private fun loadNotifications() {
         loading = true
-        logLines = emptyList()
+        notificationLog = emptyList()
         admin.reviewNotifications { result ->
             result
-                .onSuccess { list -> logLines = list.map { entry -> entry.toString() } }
+                .onSuccess { notificationLog = it }
                 .onFailure { message = "Could not load notifications: ${it.message}" }
             loading = false
         }
-    }*/
+    }
 
-    /*private fun loadMessages() {
+    /** US 03.12.01 */
+    private fun loadMessages() {
         loading = true
-        logLines = emptyList()
+        messageLog = emptyList()
         admin.reviewMessages { result ->
             result
-                .onSuccess { list -> logLines = list.map { entry -> entry.toString() } }
+                .onSuccess { messageLog = it }
                 .onFailure { message = "Could not load messages: ${it.message}" }
             loading = false
         }
-    }*/
+    }
 
     // ---------- removals (each runs only after the admin confirms) ----------
 
@@ -203,6 +210,23 @@ class AdminView(
         }
     }
 
+    // ---------- helpers for the logs ----------
+
+    private fun format(time: Long) =
+        SimpleDateFormat("MMM d, yyyy h:mm a", Locale.getDefault()).format(Date(time))
+
+    /** A name (or email, or the raw id) for a device id, using the live profile list. */
+    private fun who(people: Map<String, Profile>, id: String): String {
+        val p = people[id]
+        return when {
+            id.isBlank() -> "-"
+            p == null -> id
+            p.name.isNotBlank() -> p.name
+            p.email.isNotBlank() -> p.email
+            else -> id
+        }
+    }
+
     // ---------- UI ----------
 
     @Composable
@@ -225,8 +249,8 @@ class AdminView(
                     Page.CAMPSITES -> CampsitesSection()
                     Page.PROFILES -> ProfilesSection()
                     Page.IMAGES -> ImagesSection()
-                    Page.NOTIFICATIONS -> LogSection("Notification log")
-                    Page.MESSAGES -> LogSection("Message log")
+                    Page.NOTIFICATIONS -> NotificationLogSection()
+                    Page.MESSAGES -> MessageLogSection()
                     Page.RATINGS -> RatingsSection()
                     else -> {}
                 }
@@ -252,8 +276,8 @@ class AdminView(
         MenuButton("Browse campsites") { open(Page.CAMPSITES) }
         MenuButton("Browse profiles") { open(Page.PROFILES) }
         MenuButton("Browse images") { open(Page.IMAGES) }
-        //MenuButton("Notification log") { open(Page.NOTIFICATIONS) }
-        //MenuButton("Message log") { open(Page.MESSAGES) }
+        MenuButton("Notification log") { open(Page.NOTIFICATIONS) }
+        MenuButton("Message log") { open(Page.MESSAGES) }
 
         Text("Use the app myself", style = MaterialTheme.typography.titleMedium)
         MenuButton("Act as an entrant") { open(Page.AS_ENTRANT) }
@@ -423,15 +447,60 @@ class AdminView(
             }
         }
     }
-    @Composable
-    private fun LogSection(title: String) {
-        Header(title)
-        if (loading) CircularProgressIndicator()
-        else if (logLines.isEmpty()) Text("Nothing logged yet")
 
-        logLines.forEach { line ->
+    /** US 03.08.01: every notification sent in the app (system, owner broadcasts, messages), newest first. */
+    @Composable
+    private fun NotificationLogSection() {
+        Header("Notification log")
+        val people = admin.browseProfiles().associateBy { it.deviceId }
+
+        if (loading) CircularProgressIndicator()
+        else if (notificationLog.isEmpty()) Text("Nothing logged yet")
+        else Text("${notificationLog.size} notification(s)", style = MaterialTheme.typography.bodySmall)
+
+        notificationLog.forEach { n ->
             Card(modifier = Modifier.fillMaxWidth()) {
-                Text(line, modifier = Modifier.padding(12.dp))
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(n.title.ifBlank { "(no title)" }, style = MaterialTheme.typography.titleMedium)
+                    Text(n.body)
+                    Text(
+                        "From: " + (if (n.senderId.isBlank()) "System" else who(people, n.senderId)),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("To: ${who(people, n.recipientId)}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${n.type} - ${format(n.timestamp)} - " + (if (n.read) "read" else "unread"),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+
+    /** US 03.12.01: every message between users, including owner-to-entrant messages, newest first. */
+    @Composable
+    private fun MessageLogSection() {
+        Header("Message log")
+        val people = admin.browseProfiles().associateBy { it.deviceId }
+
+        if (loading) CircularProgressIndicator()
+        else if (messageLog.isEmpty()) Text("Nothing logged yet")
+        else Text("${messageLog.size} message(s)", style = MaterialTheme.typography.bodySmall)
+
+        messageLog.forEach { m ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "From: ${who(people, m.senderId)}" + (if (m.senderRole.isNotBlank()) " (${m.senderRole})" else ""),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text("To: ${who(people, m.recipientId)}", style = MaterialTheme.typography.bodySmall)
+                    Text(m.text)
+                    Text(
+                        format(m.timestamp) + " - " + (if (m.read) "read" else "unread"),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }

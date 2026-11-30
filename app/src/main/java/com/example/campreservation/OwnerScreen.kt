@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +58,8 @@ import java.util.Locale
  *  RESERVATIONS - active, past and cancelled/rejected reservations for the owner's campsites,
  *                 grouped by campsite, with a "Reject reservation" button on active ones.
  *  From campsite details, the owner can view currently booked nights (US 02.06.01).
+ *  Notify waitlist (US 02.10.01, 02.10.02), Inbox, and message a guest (US 02.12.01) are opened from
+ *  the lotteries page, the home page and each reservation row.
  * The owner is "logged in" by device id, the same way entrants are.
  */
 
@@ -69,7 +72,8 @@ class OwnerScreen(
     private val images: ImageRepository = ImageRepository(),
     private val ratingSystem: RatingSystem = RatingSystem(),
     private val lotteryRepo: LotteryRepository = LotteryRepository(),
-    notificationStore: NotificationStore = NotificationLog()
+    private val notificationStore: NotificationStore = NotificationLog(),
+    private val messageStore: MessageStore = MessageLog()
 ) : Screen() {
 
     private enum class Page { PROFILE, HOME, REGISTER, LOTTERIES, LOTTERY_FORM, RESERVATIONS }
@@ -78,6 +82,19 @@ class OwnerScreen(
 
     // sends an inbox notification to the entrant when their reservation is rejected
     private val notifier = NotificationService(notificationStore, profiles::findProfile)
+
+    // US 02.12.01: owner messages a guest (the guest is also notified)
+    private val messageService = MessageService(messageStore, notifier)
+
+    // Owner inbox (notifications + messages), opened from the home page
+    private val inboxView by lazy {
+        InboxView(ownerId, notificationStore, messageStore, notifier, role = UserRole.OWNER)
+            .also { it.onBack = { showInbox = false } }
+    }
+    private var showInbox by mutableStateOf(false)
+
+    // US 02.10.01 / 02.10.02: the "Notify waitlist" screen, set when the owner opens it for a lottery
+    private var notifyView by mutableStateOf<OwnerNotificationsView?>(null)
 
     private var page by mutableStateOf(Page.PROFILE)
     private var profile = Profile(deviceId = ownerId, role = UserRole.OWNER.name)
@@ -501,6 +518,20 @@ class OwnerScreen(
         }
     }
 
+    /**
+     * US 02.10.01 / 02.10.02: opens the "Notify waitlist" screen for one lottery.
+     * The entrant list is loaded first; the screen reads it fresh each time it needs it.
+     */
+    private fun openNotify(l: Lottery) {
+        loadEntrants(l)
+        notifyView = OwnerNotificationsView(
+            ownerId,
+            { entrants[l.lotteryId].orEmpty().map { it.entrantId } },
+            notifier,
+            notificationStore
+        ).also { it.onBack = { notifyView = null } }
+    }
+
     // ---------- UI ----------
 
     @Composable
@@ -509,6 +540,19 @@ class OwnerScreen(
         val bookings = bookingsFor
         if (bookings != null) {
             BookedDatesView(bookings, reservations, onBack = { bookingsFor = null })
+            return
+        }
+
+        // US 02.10.01 / 02.10.02: notify waitlist screen
+        val notify = notifyView
+        if (notify != null) {
+            notify.Content()
+            return
+        }
+
+        // Owner inbox: notifications and messages (US 02.12.01)
+        if (showInbox) {
+            inboxView.Content()
             return
         }
 
@@ -602,6 +646,10 @@ class OwnerScreen(
             onClick = { message = null; loadReservations(); page = Page.RESERVATIONS },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Reservations") }
+        OutlinedButton(
+            onClick = { message = null; showInbox = true },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Inbox") }
         OutlinedButton(
             onClick = { message = null; showProfile(); page = Page.PROFILE },
             modifier = Modifier.fillMaxWidth()
@@ -780,6 +828,9 @@ class OwnerScreen(
                             TextButton(onClick = { entrants = entrants - l.lotteryId }) { Text("Hide") }
                         }
                     }
+
+                    // US 02.10.01 / 02.10.02: send a notification to this lottery's waitlist and see what was sent
+                    OutlinedButton(onClick = { openNotify(l) }) { Text("Notify waitlist") }
                 }
             }
         }
@@ -870,6 +921,22 @@ class OwnerScreen(
             if (guest != null && guest.email.isNotBlank()) Text(guest.email, style = MaterialTheme.typography.bodySmall)
             Text("${day(r.startDate)} to ${day(r.endDate)} - ${r.guests} guest(s)")
             Text("Total: $${"%.2f".format(r.totalPrice)} - ${r.statusLabel()}", style = MaterialTheme.typography.bodySmall)
+
+            // US 02.12.01: message the guest who reserved this campsite (not for cancelled/rejected bookings)
+            if (r.isActive()) {
+                var text by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it },
+                    label = { Text("Message guest") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = {
+                    messageService.send(ownerId, r.deviceId, text, UserRole.OWNER.name) { res ->
+                        message = res.fold({ text = ""; "Message sent" }, { it.message })
+                    }
+                }) { Text("Send message") }
+            }
+
             if (canReject) OutlinedButton(onClick = { confirmingReject = r }) { Text("Reject reservation") }
         }
     }

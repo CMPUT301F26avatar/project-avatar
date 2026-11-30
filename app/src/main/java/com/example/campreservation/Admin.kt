@@ -44,8 +44,10 @@ interface LogSource<T> {
  *       entrant = Entrant(entrantId = deviceId),
  *       owner = CampsiteOwner(ownerId = deviceId, campsites = campsiteRepo),
  *       campsites = campsiteRepo, profileRepo = profileRepo,
- *       images = imageRepo, notificationLog = notificationLog, messageLog = messageLog,
+ *       images = imageRepo
  *   )
+ * The notification and message logs default to the real Firestore ones (NotificationLog, MessageLog),
+ * so MainActivity does not need to pass them. Pass fakes in tests.
  *
  * NOTE: this only decides what the app offers. Real protection comes from Firestore Security Rules,
  * because anyone can modify an app on their own phone.
@@ -58,8 +60,8 @@ class Admin(
     private val profileRepo: ProfileRepository,
     private val images: ImageSource,
     private val ratingSystem: RatingSystem = RatingSystem(),   // US 03.09.01, 03.10.01
-    //private val notificationLog: LogSource<Notification>,   // needs the Notification class
-    //private val messageLog: LogSource<Message>               // needs the Message class
+    private val notificationLog: NotificationStore = NotificationLog(),
+    private val messageLog: MessageStore = MessageLog()
 ) : EntrantInterface by entrant, Owner by owner {
 
     init {
@@ -155,7 +157,9 @@ class Admin(
 
     // ---- logs (US 03.08.01, 03.12.01) -------------------------------------------------------------------
 
-    //fun reviewNotifications(onResult: (Result<List<Notification>>) -> Unit) = notificationLog.getAll(onResult)
+    /** US 03.08.01: every notification in the app, newest first. */
+    fun reviewNotifications(onResult: (Result<List<Notification>>) -> Unit) = notificationLog.all(onResult)
 
-    //fun reviewMessages(onResult: (Result<List<Message>>) -> Unit) = messageLog.getAll(onResult)
+    /** US 03.12.01: every message between users (including owner-to-entrant), newest first. */
+    fun reviewMessages(onResult: (Result<List<Message>>) -> Unit) = messageLog.all(onResult)
 }
