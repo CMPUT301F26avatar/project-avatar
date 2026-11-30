@@ -350,8 +350,10 @@ class LotteryRepository(private val db: FirebaseFirestore = FirebaseFirestore.ge
                 transaction.update(entry, "outcome", result.name)
             }
             if (alreadyDelivered || !enabled) return@runTransaction alreadyDelivered
-            val item = Notification(id, recipient, title, body, type)
-            transaction.set(notification, item)
+            val item = Notification(
+                notificationId = id, recipientId = recipient,
+                title = title, body = body, type = type
+            )
             if (senderId != null) transaction.set(lottery.collection("sentNotifications").document(id),
                 LotterySentNotification(senderId, item))
             true

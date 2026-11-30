@@ -371,6 +371,11 @@ class EntrantView(
                 .onSuccess {
                     message = "Reservation cancelled"
                     notifier.send(r.ownerId, "Reservation cancelled", " A guest cancelled ${day(r.startDate)} to ${day(r.endDate)}.", "RESERVATION")
+                    notifier.notifyCancellationConfirmed(
+                        entrant.entrantId,
+                        r.campName.ifBlank { r.campsiteId },
+                        "${day(r.startDate)} to ${day(r.endDate)}."
+                    )
                     loadReservations()
                 }
                 .onFailure { message = "Could not cancel: ${it.message}" }
