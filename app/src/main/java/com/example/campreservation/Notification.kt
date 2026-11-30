@@ -6,14 +6,14 @@ import java.util.UUID
 data class Notification(
     val notificationId: String = UUID.randomUUID().toString(),
     val recipientId: String = "",
-    val relatedUserId: String = "", // for MESSAGE notifications: the other person in the chat
     val senderId: String = "",      // blank = sent by the system (lottery results, confirmations)
     val batchId: String = "",       // groups the copies of one owner broadcast (US 02.10.02)
     val title: String = "",
     val body: String = "",
     val type: String = NotificationType.GENERAL,
     val timestamp: Long = System.currentTimeMillis(),
-    val read: Boolean = false
+    val read: Boolean = false,
+    val relatedUserId: String = ""  // for MESSAGE notifications: the other person in the chat
 )
 
 object NotificationType {
@@ -26,3 +26,4 @@ object NotificationType {
     const val MESSAGE = "MESSAGE"
     const val TEST = "TEST"
 }
+
