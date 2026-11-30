@@ -74,6 +74,9 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation("io.mockk:mockk-android:1.13.8")
 
+
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

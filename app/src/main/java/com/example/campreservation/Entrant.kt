@@ -53,6 +53,9 @@ class Entrant (
         repository.setProfileImageUrl(entrantId, image.url, onResult)
     }
 
+    suspend fun declineWin(campsiteId: String, lotteryId: String, repo: LotteryRepository) {
+        repo.decline(campsiteId, lotteryId, entrantId)
+    }
 
     private fun startOfToday(): Long = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
