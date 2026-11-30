@@ -1,3 +1,6 @@
+/*
+ * Tests entrant identity, profile defaults, and repository delegation.
+ */
 package com.example.campreservation
 
 
@@ -6,6 +9,7 @@ import io.mockk.verify
 import org.junit.Assert.*
 import org.junit.Test
 
+/** Exercises entrant equality and the delegation of campsite search. */
 class EntrantTest {
     @Test fun init_copiesEntrantIdIntoBlankDeviceId() {
         val e = Entrant(entrantId = "dev1")

@@ -1,3 +1,7 @@
+/*
+ * Starts the Compose app and routes the current Android device to its saved role or role selection.
+ * The role chooser offers entrant and owner signup. Admin access uses the role already stored in the profile.
+ */
 package com.example.campreservation
 
 import android.os.Bundle
@@ -33,7 +37,13 @@ import com.example.campreservation.view.OwnerView
 //import com.example.campreservation.view.OwnerView
 
 //to push
+/** Hosts Compose and sets up the device identity and repositories used by [AppRoot]. */
 class MainActivity : ComponentActivity() {
+    /**
+     * Initializes app dependencies and installs the Compose content.
+     *
+     * @param savedInstanceState Previously saved activity state, when Android supplies it.
+     */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -56,10 +66,11 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Decides what to show:
- *  - checking Firestore -> spinner
- *  - no saved profile   -> role choice (each role's screen then shows its own sign-up form)
- *  - saved profile      -> the screens for the role stored in that profile
+ * Loads the profile and renders progress, a database error, role selection, or the appropriate role screen.
+ *
+ * @param deviceId Android device ID used to find the profile.
+ * @param profiles Repository used to load profiles.
+ * @param campsites Repository shared by the role screens.
  */
 @Composable
 fun AppRoot(deviceId: String, profiles: ProfileRepository, campsites: CampsiteRepository) {
@@ -128,6 +139,11 @@ fun AppRoot(deviceId: String, profiles: ProfileRepository, campsites: CampsiteRe
     }
 }
 
+/**
+ * Shows the role choices available during signup.
+ *
+ * @param onChoose Receives the entrant or owner role selected by the user.
+ */
 @Composable
 fun RoleChoiceScreen(onChoose: (UserRole) -> Unit) {
     Column(

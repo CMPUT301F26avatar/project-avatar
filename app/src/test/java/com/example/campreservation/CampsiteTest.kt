@@ -1,8 +1,12 @@
+/*
+ * Tests campsite validation and the listing search filters.
+ */
 package com.example.campreservation
 
 import org.junit.Assert.*
 import org.junit.Test
 
+/** Covers required fields, occupancy limits, and text matching in [Campsite]. */
 class CampsiteTest {
     private val camp = Campsite(
         campName = "Lakeview", location = "Banff",

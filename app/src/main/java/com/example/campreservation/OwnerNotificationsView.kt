@@ -1,3 +1,6 @@
+/*
+ * Lets an owner notify a lottery waitlist and view their broadcast history.
+ */
 package com.example.campreservation
 
 import androidx.compose.foundation.layout.Arrangement
@@ -28,10 +31,13 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * US 02.10.01: an owner sends a notification to everyone on a lottery waitlist.
- * US 02.10.02: an owner views every notification they have sent.
+ * Sends announcements to the current waitlist and displays the owner's sent broadcasts.
  *
- * waitlistIds is a function so the list is read fresh each time (pass the lottery's entrant IDs).
+ * @constructor Creates the view with the owner identity and notification services.
+ * @param ownerId Device ID of the owner sending the announcement.
+ * @param waitlistIds Function that provides the current entrant IDs at send time.
+ * @param service Service used to deliver broadcasts.
+ * @param notifications Store used to retrieve the owner's sent history.
  */
 class OwnerNotificationsView(
     private val ownerId: String,
@@ -40,8 +46,10 @@ class OwnerNotificationsView(
     private val notifications: NotificationStore
 ) : Screen() {
 
+    /** Owner role represented by the screen. */
     override val role = UserRole.OWNER
 
+    /** Callback invoked when the owner leaves this screen. */
     var onBack: () -> Unit = {}
 
     private var title by mutableStateOf("")
@@ -51,6 +59,7 @@ class OwnerNotificationsView(
     private var sending by mutableStateOf(false)
     private var status by mutableStateOf<String?>(null)
 
+    /** Reloads the owner's sent notifications. */
     override fun refresh() {
         load()
     }
@@ -90,6 +99,7 @@ class OwnerNotificationsView(
     private fun format(time: Long) =
         SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(time))
 
+    /** Renders the broadcast form, delivery status, and sent history. */
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }

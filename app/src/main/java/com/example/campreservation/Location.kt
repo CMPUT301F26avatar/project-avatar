@@ -1,3 +1,7 @@
+/*
+ * Models campsite coordinates and computes distances.
+ * Campsite search currently filters by location text, and map selection is not wired.
+ */
 package com.example.campreservation
 
 import kotlin.math.asin
@@ -5,23 +9,41 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/**
+ * Holds a place label and an optional pair of geographic coordinates.
+ *
+ * @constructor Creates a location from an address or area label and optional coordinates.
+ * @param address Display text for the place.
+ * @param latitude Latitude in degrees, if known.
+ * @param longitude Longitude in degrees, if known.
+ */
 data class Location(
     val address: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null
 ) {
 
-    // Makes the Location of a campsite: its address text plus its pin, if it has
+    /**
+     * Creates a location from a campsite listing.
+     *
+     * @param campsite Listing whose location label and coordinates are copied.
+     */
     constructor(campsite: Campsite) : this(campsite.location, campsite.latitude, campsite.longitude)
 
-    // Returns true if the owner placed a pin on the map.
+    /**
+     * Checks whether the location has a complete coordinate pair.
+     *
+     * @return True when both latitude and longitude are present.
+     */
     fun hasCoordinates(): Boolean {
         return latitude != null && longitude != null
     }
 
     /**
-     * Returns the distance between this location object and other location in kilometers, or null if either place has no pin.
-     * Uses the haversine formula, the standard way to measure distance on a globe.
+     * Computes the great-circle distance between the two locations using the haversine formula.
+     *
+     * @param other Location to measure the distance to.
+     * @return Distance in kilometers, or null if either location lacks a complete coordinate pair.
      */
     fun distanceKmTo(other: Location): Double? {
         // Both places need a pin
@@ -47,7 +69,13 @@ data class Location(
         return 2 * earthRadiusKm * asin(sqrt(a))
     }
 
-    // Location filtering: true if this place is within [km] of [other].
+    /**
+     * Checks whether a second location falls within the given distance of this one.
+     *
+     * @param other Location to compare with this one.
+     * @param km Maximum distance in kilometers.
+     * @return True when both locations have coordinates and the distance is at most [km].
+     */
     fun isWithinKm(other: Location, km: Double): Boolean {
         val distance = distanceKmTo(other)
         if (distance == null) {

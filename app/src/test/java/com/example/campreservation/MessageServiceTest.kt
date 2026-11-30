@@ -1,8 +1,17 @@
+/*
+ * Tests message validation, storage, and notification side effects using in-memory stores.
+ */
 package com.example.campreservation
 
 import org.junit.Assert.*
 import org.junit.Test
 
+/**
+ * In-memory message store with optional failure injection.
+ *
+ * @constructor Creates a store for the message service test.
+ * @param failWith Optional error returned when a message is written.
+ */
 class FakeMessageStore(private val failWith: Exception? = null) : MessageStore {
     val added = mutableListOf<Message>()
     override fun add(message: Message, onDone: (Result<Unit>) -> Unit) {
@@ -17,7 +26,7 @@ class FakeMessageStore(private val failWith: Exception? = null) : MessageStore {
     override fun markRead(messageId: String, onDone: (Result<Unit>) -> Unit) = onDone(Result.success(Unit))
 }
 
-/** In-memory notification store for the message service tests. */
+/** In-memory notification store used to verify delivery and chat cleanup. */
 private class FakeNotificationStore : NotificationStore {
     val added = mutableListOf<Notification>()
 
@@ -54,6 +63,7 @@ private class FakeNotificationStore : NotificationStore {
     }
 }
 
+/** Covers message creation and notification behavior on send. */
 class MessageServiceTest {
 
     @Test fun send_validMessage_isStoredAndTrimmed() {

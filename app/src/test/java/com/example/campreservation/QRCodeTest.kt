@@ -1,9 +1,13 @@
+/*
+ * Tests construction and parsing of campsite QR payloads.
+ */
 package com.example.campreservation
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+/** Covers valid campsite QR codes and rejection of unrelated or incomplete payloads. */
 class QRCodeTest {
 
     @Test

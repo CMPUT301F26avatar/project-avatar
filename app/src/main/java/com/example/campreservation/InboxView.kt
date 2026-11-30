@@ -1,3 +1,6 @@
+/*
+ * Displays notifications and messages. Users can compose by email, reply using the sender ID, and export notifications as CSV.
+ */
 package com.example.campreservation
 
 import android.content.Context
@@ -37,8 +40,17 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Notifications + messages for one user. Works for entrants and owners: pass role = UserRole.OWNER
- * for owners. New messages are addressed by email (findByEmail looks the person up).
+ * Loads messages and notifications for one device and supports reading, replying, composing, and exporting.
+ *
+ * @constructor Creates the inbox with its data sources and recipient lookup.
+ * @param userId Device ID of the signed-in user.
+ * @param notifications Store used to load and update notifications.
+ * @param messages Store used to load and update messages.
+ * @param service Service used for profile lookup and test notifications.
+ * @param messageService Service used to send messages and alert recipients.
+ * @param suggestedRecipients Legacy constructor argument retained for existing callers.
+ * @param role User role recorded when sending messages.
+ * @param findByEmail Function used to resolve a typed recipient email address.
  */
 class InboxView(
     private val userId: String,
@@ -47,11 +59,13 @@ class InboxView(
     private val service: NotificationService,
     private val messageService: MessageService = MessageService(messages, service),
     private val suggestedRecipients: List<String> = emptyList(),   // not used any more, kept so callers still compile
+    /** User role recorded on messages sent from this inbox. */
     override val role: UserRole = UserRole.ENTRANT,
     private val findByEmail: (String, (Result<Profile?>) -> Unit) -> Unit =
         { _, callback -> callback(Result.success(null)) }
 ) : Screen() {
 
+    /** Callback invoked when the user leaves the inbox using Back. */
     var onBack: () -> Unit = {}
 
     private var items by mutableStateOf<List<Notification>>(emptyList())
@@ -67,6 +81,7 @@ class InboxView(
     private var bodyField by mutableStateOf("")
     private var sending by mutableStateOf(false)
 
+    /** Reloads messages and notifications for the recipient. */
     override fun refresh() {
         load()
     }
@@ -197,6 +212,7 @@ class InboxView(
     private fun format(time: Long) =
         SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(time))
 
+    /** Renders inbox items and controls for messaging, CSV export, and test notifications. */
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }

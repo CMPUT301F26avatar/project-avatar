@@ -1,3 +1,7 @@
+/*
+ * Renders the owner profile, campsite management, bookings, lotteries, and inbox.
+ * Due draws are checked when the owner profile loads. The lottery form does not expose editing or a separate registration window.
+ */
 package com.example.campreservation
 
 import android.content.Context
@@ -46,24 +50,19 @@ import java.util.Locale
 //import androidx.compose.foundation.layout.height
 
 /**
- * Everything a campsite owner sees:
- *  PROFILE      - sign-up / edit profile / delete profile (same profile data as entrants, role = OWNER)
- *  HOME         - welcome, "Register a campsite", and the owner's own campsites (US 02.03.01).
- *                 Tapping a campsite opens it for editing; its "Lotteries" button opens its lotteries,
- *                 and "View details & QR code" opens the campsite detail view.
- *  REGISTER     - the campsite form. It registers a new campsite (US 02.01.01, 02.01.02) or,
- *                 when [editing] is set, changes an existing one (US 02.01.03).
- *  LOTTERIES    - the lotteries of one campsite, with a manual "end registration and draw" button.
- *  LOTTERY_FORM - publishes a lottery (winners, waitlist capacity, extra campsites).
- *  RESERVATIONS - active, past and cancelled/rejected reservations for the owner's campsites,
- *                 grouped by campsite, with a "Reject reservation" button on active ones.
- *  From campsite details, the owner can view currently booked nights (US 02.06.01).
- *  Notify waitlist (US 02.10.01, 02.10.02), Inbox, and message a guest (US 02.12.01) are opened from
- *  the lotteries page, the home page and each reservation row.
- * The owner is "logged in" by device id, the same way entrants are.
+ * Manages the owner's profile, listings, bookings, lotteries, notifications, and messages.
+ *
+ * @constructor Creates the owner screen for a device and its data sources.
+ * @param ownerId Android device ID of the owner.
+ * @param profiles Repository used to load and save the owner profile.
+ * @param campsites Repository used to manage the owner's listings.
+ * @param reservations Repository used to load, observe, and reject bookings.
+ * @param images Repository used to store campsite photos.
+ * @param ratingSystem Service used to load campsite ratings.
+ * @param lotteryRepo Repository used for lottery management.
+ * @param notificationStore Store used by the inbox and owner broadcast history.
+ * @param messageStore Store used for owner messages.
  */
-
-//git push
 class OwnerScreen(
     private val ownerId: String,
     private val profiles: ProfileRepository,
@@ -76,8 +75,10 @@ class OwnerScreen(
     private val messageStore: MessageStore = MessageLog()
 ) : Screen() {
 
+    /** Main pages for the owner profile and listing form. */
     private enum class Page { PROFILE, HOME, REGISTER, LOTTERIES, LOTTERY_FORM, RESERVATIONS }
 
+    /** Owner role used for this screen. */
     override val role = UserRole.OWNER
 
     // sends an inbox notification to the entrant when their reservation is rejected
@@ -153,6 +154,7 @@ class OwnerScreen(
     private var lotteryCapacity by mutableStateOf("")                       // blank = no limit
     private var lotteryExtraCampsites by mutableStateOf<Set<String>>(emptySet())
 
+    /** Reloads the owner profile and its associated screen state. */
     override fun refresh() {
         load()
     }
@@ -534,6 +536,7 @@ class OwnerScreen(
 
     // ---------- UI ----------
 
+    /** Renders the active owner page, details, booked dates, or messaging screen. */
     @Composable
     override fun Content() {
         LaunchedEffect(Unit) { load() }
